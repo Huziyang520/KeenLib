@@ -4,7 +4,11 @@
   "package": "com.huziyang520.keenlib.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "MixinLootTable"
+    "MixinItemInstance",
+    "MixinItemStack",
+    "MixinLivingEntityDrops",
+    "MixinLootTable",
+    "MixinRecipeManager"
   ],
   "client": [
     "MixinMinecraft"
