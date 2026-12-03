@@ -24,7 +24,7 @@ if (camelotJar.exists()) {
         doLast {
             def metadata = destinationDir.toPath().resolve('META-INF/jarjar/metadata.json').toFile()
             metadata.parentFile.mkdirs()
-            metadata.text = '''{"jars":[{"identifier":{"group":"com.camelot","artifact":"camelot-neoforge-26.3"},"version":{"range":"[1.0.0,)","artifactVersion":"1.0.0"},"path":"META-INF/jarjar/camelot.jar","isObfuscated":false}]}'''
+            metadata.text = '''{"jars":[{"identifier":{"group":"com.camelot","artifact":"camelot-neoforge-26.3"},"version":{"range":"[1.1.0,)","artifactVersion":"1.1.0"},"path":"META-INF/jarjar/camelot.jar","isObfuscated":false}]}'''
         }
     }
 }

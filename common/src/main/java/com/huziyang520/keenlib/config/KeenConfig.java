@@ -140,6 +140,16 @@ public final class KeenConfig {
             binding.save();
             return;
         }
+        saveJson();
+    }
+
+    /**
+     * Writes the JSON sidecar even when a spec is bound.
+     *
+     * <p>Used for bookkeeping keys that deliberately stay out of the loader spec (KeenLib's config
+     * version marker); saving through {@link #save()} alone would route into the spec and drop them.
+     */
+    public void saveJson() {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);

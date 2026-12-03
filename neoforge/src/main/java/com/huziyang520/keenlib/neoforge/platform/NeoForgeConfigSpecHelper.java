@@ -5,6 +5,7 @@ import com.huziyang520.keenlib.config.KeenBusinessConfig;
 import com.huziyang520.keenlib.config.KeenConfig;
 import com.huziyang520.keenlib.config.KeenConfigEntry;
 import com.huziyang520.keenlib.config.KeenConfigMigration;
+import com.huziyang520.keenlib.config.KeenConfigScope;
 import com.huziyang520.keenlib.config.KeenLabelKeys;
 import com.huziyang520.keenlib.platform.Services;
 import com.huziyang520.keenlib.platform.services.IConfigSpecHelper;
@@ -40,7 +41,7 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
     }
 
     @Override
-    public SpecBinding register(KeenBusinessConfig config, String fileName) {
+    public SpecBinding register(KeenBusinessConfig config, String fileName, KeenConfigScope scope) {
         try {
             ModContainer container = ModList.get().getModContainerById(config.modId()).orElse(null);
             if (container == null) {
@@ -54,7 +55,7 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
                 define(builder, entry, values);
             }
             ModConfigSpec spec = builder.build();
-            container.registerConfig(ModConfig.Type.CLIENT, spec, fileName);
+            container.registerConfig(type(scope), spec, fileName);
             Binding binding = new Binding(spec, values);
             Pending pending = new Pending(binding, config, missing);
             PENDING.put(fileName, pending);
@@ -66,6 +67,15 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
             Constants.LOG.error("Failed to register config spec {}", fileName, t);
             return null;
         }
+    }
+
+    /** Maps a business scope onto NeoForge's config types. */
+    private static ModConfig.Type type(KeenConfigScope scope) {
+        return switch (scope) {
+            case CLIENT -> ModConfig.Type.CLIENT;
+            case SERVER -> ModConfig.Type.SERVER;
+            default -> ModConfig.Type.COMMON;
+        };
     }
 
     private static void onConfigLoading(ModConfigEvent.Loading event) {

@@ -5,6 +5,7 @@ import com.huziyang520.keenlib.config.KeenBusinessConfig;
 import com.huziyang520.keenlib.config.KeenConfig;
 import com.huziyang520.keenlib.config.KeenConfigEntry;
 import com.huziyang520.keenlib.config.KeenConfigMigration;
+import com.huziyang520.keenlib.config.KeenConfigScope;
 import com.huziyang520.keenlib.config.KeenLabelKeys;
 import com.huziyang520.keenlib.platform.Services;
 import com.huziyang520.keenlib.platform.services.SpecBinding;
@@ -26,7 +27,7 @@ final class FcapConfigBridge {
     private FcapConfigBridge() {
     }
 
-    static SpecBinding register(KeenBusinessConfig config, String fileName) {
+    static SpecBinding register(KeenBusinessConfig config, String fileName, KeenConfigScope scope) {
         boolean missing = !Files.exists(Services.PLATFORM.getConfigDir().resolve(fileName));
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         Map<String, ModConfigSpec.ConfigValue<?>> values = new LinkedHashMap<>();
@@ -34,12 +35,40 @@ final class FcapConfigBridge {
             define(builder, entry, values);
         }
         ModConfigSpec spec = builder.build();
-        ConfigRegistry.INSTANCE.register(config.modId(), ModConfig.Type.CLIENT, spec, fileName);
+        ConfigRegistry.INSTANCE.register(config.modId(), type(scope), spec, fileName);
         Binding binding = new Binding(spec, values);
         if (missing && spec.isLoaded()) {
             KeenConfigMigration.importJson(KeenConfig.create(config.modId()), config.entries(), binding);
         }
+        registerScreen(config.modId());
         return binding;
+    }
+
+    /** Maps a business scope onto Forge Config API Port's config types (which mirror NeoForge's). */
+    private static ModConfig.Type type(KeenConfigScope scope) {
+        return switch (scope) {
+            case CLIENT -> ModConfig.Type.CLIENT;
+            case SERVER -> ModConfig.Type.SERVER;
+            default -> ModConfig.Type.COMMON;
+        };
+    }
+
+    /**
+     * Gives the business mod its own entry in the mod list, next to the one KeenLib's aggregate screen
+     * already shows. Without this only KeenLib's screen reaches those options, which is the opposite of
+     * what NeoForge users see.
+     *
+     * <p>The screen registry is client-only; on a dedicated server the class is missing, so the call is
+     * contained rather than guarded by a side check that would depend on loader internals.
+     */
+    private static void registerScreen(String modId) {
+        try {
+            fuzs.forgeconfigapiport.fabric.api.v5.client.ConfigScreenFactoryRegistry.INSTANCE.register(
+                    modId, (id, parent) -> new net.neoforged.neoforge.client.gui.ConfigurationScreen(
+                            id, parent, (context, key, element) -> element));
+        } catch (Throwable ignored) {
+            // no client screen registry here (dedicated server)
+        }
     }
 
     private static void define(ModConfigSpec.Builder builder, KeenConfigEntry<?> entry,

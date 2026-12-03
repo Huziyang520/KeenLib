@@ -1,6 +1,7 @@
 package com.huziyang520.keenlib.fabric.platform;
 
 import com.huziyang520.keenlib.config.KeenBusinessConfig;
+import com.huziyang520.keenlib.config.KeenConfigScope;
 import com.huziyang520.keenlib.platform.Services;
 import com.huziyang520.keenlib.platform.services.IConfigSpecHelper;
 import com.huziyang520.keenlib.platform.services.SpecBinding;
@@ -15,12 +16,12 @@ public final class FabricConfigSpecHelper implements IConfigSpecHelper {
     private static final String FCAP_ID = "forgeconfigapiport";
 
     @Override
-    public SpecBinding register(KeenBusinessConfig config, String fileName) {
+    public SpecBinding register(KeenBusinessConfig config, String fileName, KeenConfigScope scope) {
         if (!Services.PLATFORM.isModLoaded(FCAP_ID)) {
             return null;
         }
         try {
-            return FcapConfigBridge.register(config, fileName);
+            return FcapConfigBridge.register(config, fileName, scope);
         } catch (Throwable t) {
             return null;
         }
