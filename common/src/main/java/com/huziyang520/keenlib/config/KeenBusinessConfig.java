@@ -1,23 +1,61 @@
 package com.huziyang520.keenlib.config;
 
+import com.huziyang520.keenlib.Constants;
 import com.huziyang520.keenlib.platform.Services;
 import com.huziyang520.keenlib.platform.services.SpecBinding;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class KeenBusinessConfig {
+
+    /** JSON-only bookkeeping key for the migration gate; never registered as a spec option. */
+    private static final String VERSION_KEY = "__config_version";
 
     private final String modId;
     private final Component displayName;
     private final KeenConfig file;
     private final List<KeenConfigEntry<?>> entries = new ArrayList<>();
+    private KeenConfigScope scope = KeenConfigScope.CLIENT;
+    private int declaredVersion;
+    private Consumer<KeenConfig> migration;
 
     KeenBusinessConfig(String modId, Component displayName) {
         this.modId = modId;
         this.displayName = displayName;
         this.file = KeenConfig.create(modId);
+    }
+
+    /**
+     * Which side owns these options. Must be set before {@link #submit()}; leaving it out keeps the
+     * historical client-only behaviour.
+     */
+    public KeenBusinessConfig scope(KeenConfigScope configScope) {
+        this.scope = configScope;
+        return this;
+    }
+
+    public KeenConfigScope scope() {
+        return this.scope;
+    }
+
+    /**
+     * Declares the current config layout version and the one-shot upgrade for older installs.
+     *
+     * <p>Why it is needed: the loader spec only ever back-fills <b>missing</b> keys, so a player who
+     * already has {@code enableThing = true} in the file never sees a changed default. Bumping the
+     * version runs {@code migration} exactly once per install, which is where a mod rewrites the keys
+     * whose default it just changed.
+     *
+     * @param current   version this build expects; {@code <= 0} disables migration
+     * @param migration callback that rewrites the outdated keys, may be {@code null}
+     */
+    public KeenBusinessConfig version(int current, Consumer<KeenConfig> migration) {
+        this.declaredVersion = current;
+        this.migration = migration;
+        return this;
     }
 
     public String modId() {
@@ -84,14 +122,43 @@ public final class KeenBusinessConfig {
     }
 
     public void submit() {
-        SpecBinding binding = Services.CONFIG_SPEC.register(this, modId + "-client.toml");
+        SpecBinding binding = Services.CONFIG_SPEC.register(this,
+                modId + "-" + scope.suffix() + ".toml", scope);
         if (binding != null) {
             KeenConfigBindings.bind(modId, binding);
+            migrate();
             return;
         }
         for (KeenConfigEntry<?> entry : entries) {
             entry.writeDefaultIfAbsent(file);
         }
+        migrate();
         file.save();
+    }
+
+    /**
+     * Runs the versioned default upgrade at most once per install.
+     *
+     * <p>The version marker lives in the JSON file, not in the loader spec: it is KeenLib bookkeeping,
+     * not an option a player should ever see or edit. On a client with a spec bound the JSON is only a
+     * sidecar, which is why {@link KeenConfig#saveJson()} is called explicitly after {@link KeenConfig#save()}
+     * - saving through the binding alone would leave the marker unwritten and the migration would replay
+     * on every launch.
+     */
+    private void migrate() {
+        if (declaredVersion <= 0) {
+            return;
+        }
+        int stored = file.getInt(VERSION_KEY, 0);
+        if (stored >= declaredVersion) {
+            return;
+        }
+        if (migration != null) {
+            migration.accept(file);
+        }
+        file.set(VERSION_KEY, declaredVersion);
+        file.save();
+        file.saveJson();
+        Constants.LOG.info("Config {} upgraded from version {} to {}", modId, stored, declaredVersion);
     }
 }
