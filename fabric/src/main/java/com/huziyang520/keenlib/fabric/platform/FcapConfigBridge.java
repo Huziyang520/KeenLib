@@ -31,9 +31,7 @@ final class FcapConfigBridge {
         boolean missing = !Files.exists(Services.PLATFORM.getConfigDir().resolve(fileName));
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         Map<String, ModConfigSpec.ConfigValue<?>> values = new LinkedHashMap<>();
-        for (KeenConfigEntry<?> entry : config.entries()) {
-            define(builder, entry, values);
-        }
+        defineGrouped(builder, config.entries(), values);
         ModConfigSpec spec = builder.build();
         ConfigRegistry.INSTANCE.register(config.modId(), type(scope), spec, fileName);
         Binding binding = new Binding(spec, values);
@@ -68,6 +66,32 @@ final class FcapConfigBridge {
                             id, parent, (context, key, element) -> element));
         } catch (Throwable ignored) {
             // no client screen registry here (dedicated server)
+        }
+    }
+
+    /** Defines every entry, opening a spec section whenever the category changes (see the NeoForge twin). */
+    private static void defineGrouped(ModConfigSpec.Builder builder, java.util.List<KeenConfigEntry<?>> entries,
+                                      Map<String, ModConfigSpec.ConfigValue<?>> values) {
+        String open = null;
+        for (KeenConfigEntry<?> entry : entries) {
+            String category = entry.categoryKey();
+            if (!java.util.Objects.equals(category, open)) {
+                if (open != null) {
+                    builder.pop();
+                }
+                if (category != null) {
+                    builder.push(category);
+                    String titleKey = KeenLabelKeys.keyOf(entry.categoryTitle());
+                    if (titleKey != null) {
+                        builder.translation(titleKey);
+                    }
+                }
+                open = category;
+            }
+            define(builder, entry, values);
+        }
+        if (open != null) {
+            builder.pop();
         }
     }
 
