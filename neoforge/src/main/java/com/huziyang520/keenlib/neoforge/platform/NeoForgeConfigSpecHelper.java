@@ -51,9 +51,7 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
             boolean missing = !Files.exists(Services.PLATFORM.getConfigDir().resolve(fileName));
             ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
             Map<String, ModConfigSpec.ConfigValue<?>> values = new LinkedHashMap<>();
-            for (KeenConfigEntry<?> entry : config.entries()) {
-                define(builder, entry, values);
-            }
+            defineGrouped(builder, config.entries(), values);
             ModConfigSpec spec = builder.build();
             container.registerConfig(type(scope), spec, fileName);
             Binding binding = new Binding(spec, values);
@@ -82,6 +80,39 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
         Pending pending = PENDING.get(event.getConfig().getFileName());
         if (pending != null) {
             pending.importLegacy();
+        }
+    }
+
+    /**
+     * Defines every entry, opening a spec section whenever the category changes.
+     *
+     * <p>{@code ModConfigSpec.Builder#push}/{@code pop} is exactly the loader's own section mechanism, so
+     * the native screen renders collapsible groups instead of one long list. Entries with no category stay
+     * at the root. A category title given as a translatable component is passed to the builder so the
+     * section header is localized; a literal title is left to the section path.
+     */
+    private static void defineGrouped(ModConfigSpec.Builder builder, java.util.List<KeenConfigEntry<?>> entries,
+                                      Map<String, ModConfigSpec.ConfigValue<?>> values) {
+        String open = null;
+        for (KeenConfigEntry<?> entry : entries) {
+            String category = entry.categoryKey();
+            if (!java.util.Objects.equals(category, open)) {
+                if (open != null) {
+                    builder.pop();
+                }
+                if (category != null) {
+                    builder.push(category);
+                    String titleKey = KeenLabelKeys.keyOf(entry.categoryTitle());
+                    if (titleKey != null) {
+                        builder.translation(titleKey);
+                    }
+                }
+                open = category;
+            }
+            define(builder, entry, values);
+        }
+        if (open != null) {
+            builder.pop();
         }
     }
 

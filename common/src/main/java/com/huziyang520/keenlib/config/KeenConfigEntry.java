@@ -27,6 +27,9 @@ public final class KeenConfigEntry<T> {
     private final double minDecimal;
     private final double maxDecimal;
     private Supplier<Boolean> enabled = () -> true;
+    /** Optional grouping: entries sharing a key are shown under one section on the config screen. */
+    private String categoryKey;
+    private Component categoryTitle;
 
     private KeenConfigEntry(Kind kind, String key, Component label, List<Component> tooltip, T defaultValue,
                             Supplier<T> getter, Consumer<T> setter, int min, int max,
@@ -116,6 +119,22 @@ public final class KeenConfigEntry<T> {
 
     public void setEnabled(Supplier<Boolean> rule) {
         this.enabled = rule;
+    }
+
+    /** @return the section this entry belongs to, or {@code null} when it is ungrouped. */
+    public String categoryKey() {
+        return categoryKey;
+    }
+
+    /** @return the display title of the section, or {@code null} when ungrouped. */
+    public Component categoryTitle() {
+        return categoryTitle;
+    }
+
+    /** Sets the section; called by {@link KeenBusinessConfig} as each option is added. */
+    void setCategory(String key, Component title) {
+        this.categoryKey = key;
+        this.categoryTitle = title;
     }
 
     void writeDefaultIfAbsent(KeenConfig file) {

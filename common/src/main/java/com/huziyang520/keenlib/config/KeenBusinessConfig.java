@@ -21,6 +21,8 @@ public final class KeenBusinessConfig {
     private KeenConfigScope scope = KeenConfigScope.CLIENT;
     private int declaredVersion;
     private Consumer<KeenConfig> migration;
+    private String currentCategoryKey;
+    private Component currentCategoryTitle;
 
     KeenBusinessConfig(String modId, Component displayName) {
         this.modId = modId;
@@ -62,6 +64,32 @@ public final class KeenBusinessConfig {
         return modId;
     }
 
+    /**
+     * Starts a new section on the config screen; every option added afterwards belongs to it until the
+     * next call. Options registered before the first {@code category} call stay ungrouped.
+     *
+     * <p>The loader renders these as collapsible sections (the native screen's own mechanism), which is
+     * what keeps a busy mod from dumping dozens of rows into one flat list. It changes presentation only:
+     * the stored TOML keys are still flat.
+     *
+     * @param key   stable section id, also the loader's section name; keep it ascii
+     * @param title screen title for the section
+     */
+    public KeenBusinessConfig category(String key, Component title) {
+        this.currentCategoryKey = key;
+        this.currentCategoryTitle = title;
+        return this;
+    }
+
+    /** Adds an entry, stamping it with the current section. */
+    private <T> KeenConfigEntry<T> add(KeenConfigEntry<T> entry) {
+        if (currentCategoryKey != null) {
+            entry.setCategory(currentCategoryKey, currentCategoryTitle);
+        }
+        entries.add(entry);
+        return entry;
+    }
+
     public Component displayName() {
         return displayName;
     }
@@ -75,14 +103,14 @@ public final class KeenBusinessConfig {
     }
 
     public KeenBusinessConfig booleanToggle(String key, boolean defaultValue, Component label, Component... tooltip) {
-        entries.add(KeenConfigEntry.bool(key, label, defaultValue, List.of(tooltip),
+        add(KeenConfigEntry.bool(key, label, defaultValue, List.of(tooltip),
                 () -> file.getBoolean(key, defaultValue),
                 value -> write(key, value)));
         return this;
     }
 
     public KeenBusinessConfig intSlider(String key, int defaultValue, int min, int max, Component label, Component... tooltip) {
-        entries.add(KeenConfigEntry.integer(key, label, defaultValue, min, max, List.of(tooltip),
+        add(KeenConfigEntry.integer(key, label, defaultValue, min, max, List.of(tooltip),
                 () -> file.getInt(key, defaultValue),
                 value -> write(key, value)));
         return this;
@@ -90,7 +118,7 @@ public final class KeenBusinessConfig {
 
     public KeenBusinessConfig doubleSlider(String key, double defaultValue, double min, double max, Component label,
                                            Component... tooltip) {
-        entries.add(KeenConfigEntry.decimal(key, label, defaultValue, min, max, List.of(tooltip),
+        add(KeenConfigEntry.decimal(key, label, defaultValue, min, max, List.of(tooltip),
                 () -> file.getDouble(key, defaultValue),
                 value -> write(key, value)));
         return this;
@@ -104,7 +132,7 @@ public final class KeenBusinessConfig {
     }
 
     public KeenBusinessConfig stringField(String key, String defaultValue, Component label, Component... tooltip) {
-        entries.add(KeenConfigEntry.string(key, label, defaultValue, List.of(tooltip),
+        add(KeenConfigEntry.string(key, label, defaultValue, List.of(tooltip),
                 () -> file.getString(key, defaultValue),
                 value -> write(key, value)));
         return this;
