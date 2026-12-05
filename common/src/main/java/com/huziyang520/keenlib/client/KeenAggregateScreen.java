@@ -49,8 +49,23 @@ public final class KeenAggregateScreen extends ConfigurationScreen.Configuration
         return config == null ? KeenText.literal(modId) : config.displayName();
     }
 
+    /**
+     * Entry label, prefixed with its section title when it has one.
+     *
+     * <p>The aggregate screen is a flat list by design (it also shows rows no spec owns, like the notice
+     * toggles), so it cannot use collapsible sections. Naming the section in the row is the cheapest way
+     * to keep a grouped business config readable here.
+     */
     private static Component labelOf(KeenConfigEntry<?> entry) {
-        return entry.label() == null ? KeenText.literal(entry.key()) : entry.label();
+        Component label = entry.label() == null ? KeenText.literal(entry.key()) : entry.label();
+        Component title = entry.categoryTitle();
+        if (title == null) {
+            return label;
+        }
+        MutableComponent line = title.copy();
+        line.append(KeenText.literal(" · "));
+        line.append(label);
+        return line;
     }
 
     private static Component prefix(Component owner, Component label) {
