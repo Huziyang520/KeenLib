@@ -101,11 +101,12 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
                     builder.pop();
                 }
                 if (category != null) {
-                    builder.push(category);
+                    // push() consumes the pending translation key into the section path, so it must be set first.
                     String titleKey = KeenLabelKeys.keyOf(entry.categoryTitle());
                     if (titleKey != null) {
                         builder.translation(titleKey);
                     }
+                    builder.push(category);
                 }
                 open = category;
             }
