@@ -4,6 +4,7 @@ import com.huziyang520.keenlib.Constants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
@@ -18,9 +19,10 @@ import java.util.stream.Stream;
  * Lets a mod hide single datapack registry entries, so a toggle can disable content that only exists
  * as data.
  *
- * <p>The library wraps the {@code RegistryLookup} a loader hands to {@code RecipeManager}, which is the
- * one place vanilla reads a whole datapack registry in bulk. Today that covers the {@code recipe}
- * registry; other registries can be added behind the same API once a call site exists.
+ * <p>The library hooks the one place vanilla reads a whole registry in bulk: either the
+ * {@code RegistryLookup} handed to {@code RecipeManager} ({@link #wrap}) or the datapack scan that
+ * builds a recipe map without a registry ({@link #hideRecipe}). Today that covers the
+ * {@code recipe} registry; other registries can be added behind the same API once a call site exists.
  *
  * <p>Hiding happens before the registry is materialised, so an entry is absent from the crafting map,
  * the recipe book and every lookup - not merely skipped at craft time.
@@ -84,6 +86,13 @@ public final class KeenDataFilters {
             }
         }
         return false;
+    }
+
+    /**
+     * @return {@code true} when at least one rule registered for the recipe registry hides that recipe
+     */
+    public static boolean hideRecipe(Identifier recipeId) {
+        return hide(Registries.RECIPE.identifier(), recipeId);
     }
 
     /**
