@@ -1,0 +1,96 @@
+plugins {
+    id 'multiloader-common'
+    id 'net.fabricmc.fabric-loom'
+}
+
+// 26.4 relocates Forge Config API Port's config/screen types, so a few files are overridden per target.
+// Merge common + fabric + target sources into one directory so the target copy transparently replaces
+// the shared one at the same path (a plain exclude would also drop the override).
+def mergedJavaDir = layout.buildDirectory.dir('merged/main/java').get().asFile
+def copyCommonJava = tasks.register('copyCommonJava', Copy) {
+    from rootProject.file('../../common/src/main/java')
+    into mergedJavaDir
+}
+def copyLoaderJava = tasks.register('copyLoaderJava', Copy) {
+    from rootProject.file('../../fabric/src/main/java')
+    into mergedJavaDir
+    dependsOn copyCommonJava
+}
+def copyTargetJava = tasks.register('copyTargetJava', Copy) {
+    from project.file('src/main/java')
+    into mergedJavaDir
+    dependsOn copyLoaderJava
+}
+sourceSets.main.java.setSrcDirs([mergedJavaDir])
+tasks.named('compileJava') { dependsOn copyTargetJava }
+sourceSets.main.resources.setSrcDirs([rootProject.file('../../common/src/main/resources'),
+                                      rootProject.file('../../fabric/src/main/resources')])
+
+dependencies {
+    minecraft("com.mojang:minecraft:${minecraft_version}")
+    implementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
+    implementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
+    compileOnly("com.terraformersmc:modmenu:${modmenu_version}") { transitive = false }
+    compileOnly(files(rootProject.file('../../libs/fcap/forgeconfigapiport-fabric-26.4.jar')))
+}
+
+def camelotJar = rootProject.file('../../libs/camelot-fabric-26.4.jar')
+
+// Nested jars are added by hand: Loom's include rejects a plain file dependency.
+if (camelotJar.exists()) {
+    tasks.named('jar') {
+        from(camelotJar) {
+            into 'META-INF/jars'
+            rename { 'camelot.jar' }
+        }
+    }
+    tasks.named('processResources') {
+        doLast {
+            def target = destinationDir.toPath().resolve('fabric.mod.json').toFile()
+            if (target.exists()) {
+                def json = new groovy.json.JsonSlurper().parse(target)
+                json.jars = [[file: 'META-INF/jars/camelot.jar']]
+                target.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json))
+            }
+        }
+    }
+}
+
+loom {
+    def aw = rootProject.file('../../common/src/main/resources/keenlib.accesswidener')
+    if (aw.exists()) {
+        accessWidenerPath.set(aw)
+    }
+    runs {
+        client {
+            client()
+            setConfigName('Fabric Client')
+            ideConfigGenerated(true)
+            runDir('runs/client')
+        }
+        server {
+            server()
+            setConfigName('Fabric Server')
+            ideConfigGenerated(true)
+            runDir('runs/server')
+        }
+    }
+}
+
+def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
+['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements', 'includeInternal', 'modCompileClasspath'].each { variant ->
+    configurations.matching { it.name == variant }.configureEach {
+        attributes {
+            attribute(loaderAttribute, 'fabric')
+        }
+    }
+}
+sourceSets.configureEach {
+    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName].each { variant ->
+        configurations.matching { it.name == variant }.configureEach {
+            attributes {
+                attribute(loaderAttribute, 'fabric')
+            }
+        }
+    }
+}
