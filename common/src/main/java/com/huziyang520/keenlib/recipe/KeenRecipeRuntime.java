@@ -93,14 +93,14 @@ public final class KeenRecipeRuntime {
         }
         Vec3 origin = bolt.position();
         double maxRadius = recipes.stream().mapToDouble(h -> h.value().radius()).max().orElse(3.0);
-        List<ItemEntity> pool = itemEntities(level, box(origin, maxRadius), null);
+        List<ItemEntity> pool = itemEntities(level, lightningArea(origin, maxRadius), null);
         PendingCraft pending = new PendingCraft();
         for (RecipeHolder<KeenConversionRecipe> holder : recipes) {
             KeenConversionRecipe recipe = holder.value();
-            double radiusSq = recipe.radius() * recipe.radius();
+            AABB area = lightningArea(origin, recipe.radius());
             List<ItemEntity> candidates = new ArrayList<>();
             for (ItemEntity item : pool) {
-                if (!item.isRemoved() && item.position().distanceToSqr(origin) <= radiusSq) {
+                if (!item.isRemoved() && area.contains(item.position())) {
                     candidates.add(item);
                 }
             }
@@ -182,12 +182,43 @@ public final class KeenRecipeRuntime {
             FluidState fluidState = level.getFluidState(pos);
             if (!fluidState.isEmpty()) {
                 applyBlockRecipes(level, KeenRecipeKind.FLUID_CRAFTING, entity, pos, fluidState);
-            } else if (!DURATION_START.isEmpty()) {
-                ResourceKey<Level> dimension = level.dimension();
-                DURATION_START.keySet().removeIf(key -> key.dimension().equals(dimension) && key.pos().equals(pos));
+            } else {
+                boolean nearFire = false;
+                if (!KeenRecipes.recipes(level, KeenRecipeKind.FIRE_TRANSMUTATION).isEmpty()) {
+                    for (BlockPos firePos : nearbyFirePositions(level, pos)) {
+                        nearFire = true;
+                        applyBlockRecipes(level, KeenRecipeKind.FIRE_TRANSMUTATION, entity, firePos, null);
+                        if (entity.isRemoved()) {
+                            return true;
+                        }
+                    }
+                }
+                if (!nearFire && !DURATION_START.isEmpty()) {
+                    removeDurationKeys(level, pos);
+                }
             }
         }
         return entity.isRemoved();
+    }
+
+    /**
+     * Items can land in a block adjacent to the fire block when thrown. Match the whole small
+     * area around the fire so a multi-input recipe is not lost to item scatter or the next
+     * fire-damage tick.
+     */
+    private static AABB fireArea(BlockPos pos) {
+        return new AABB(pos.getX() - 0.75, pos.getY() - 0.5, pos.getZ() - 0.75,
+                pos.getX() + 1.75, pos.getY() + 1.5, pos.getZ() + 1.75);
+    }
+
+    private static List<BlockPos> nearbyFirePositions(ServerLevel level, BlockPos center) {
+        List<BlockPos> fires = new ArrayList<>(2);
+        for (BlockPos candidate : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(1, 1, 1))) {
+            if (level.getBlockState(candidate).getBlock() instanceof BaseFireBlock) {
+                fires.add(candidate.immutable());
+            }
+        }
+        return fires;
     }
 
     private static void applyBlockRecipes(ServerLevel level, KeenRecipeKind kind, ItemEntity ticking,
@@ -196,8 +227,14 @@ public final class KeenRecipeRuntime {
         if (recipes.isEmpty()) {
             return;
         }
-        List<ItemEntity> candidates = itemEntities(level, new AABB(pos).inflate(0.75),
-                item -> item.blockPosition().equals(pos));
+        List<ItemEntity> candidates;
+        if (kind == KeenRecipeKind.FIRE_TRANSMUTATION) {
+            AABB area = fireArea(pos);
+            candidates = itemEntities(level, area, item -> area.contains(item.position()));
+        } else {
+            candidates = itemEntities(level, new AABB(pos).inflate(0.75),
+                    item -> item.blockPosition().equals(pos));
+        }
         if (candidates.isEmpty()) {
             removeDurationKeys(level, pos);
             return;
@@ -376,9 +413,9 @@ public final class KeenRecipeRuntime {
         double y = pos.y + 0.1;
         double z = pos.z + (level.getRandom().nextDouble() - 0.5) * 0.5;
         ItemEntity entity = new ItemEntity(level, x, y, z, stack);
-        entity.setDeltaMovement((level.getRandom().nextDouble() - 0.5) * 0.22,
-                0.28 + level.getRandom().nextDouble() * 0.12,
-                (level.getRandom().nextDouble() - 0.5) * 0.22);
+        entity.setDeltaMovement((level.getRandom().nextDouble() - 0.5) * 0.08,
+                0.14 + level.getRandom().nextDouble() * 0.06,
+                (level.getRandom().nextDouble() - 0.5) * 0.08);
         entity.setDefaultPickUpDelay();
         level.addFreshEntity(entity);
         KeenRecipeProtection.activate(entity, protection);
@@ -426,5 +463,15 @@ public final class KeenRecipeRuntime {
     private static AABB box(Vec3 center, double radius) {
         return new AABB(center.x - radius, center.y - radius, center.z - radius,
                 center.x + radius, center.y + radius, center.z + radius);
+    }
+
+    /**
+     * Vanilla lightning damages entities in a box of 3 horizontal and -3/+6 vertical around
+     * the bolt. Match that full box so anything the strike can destroy is converted instead.
+     */
+    private static AABB lightningArea(Vec3 origin, double radius) {
+        double horizontal = Math.max(radius, 3.0);
+        return new AABB(origin.x - horizontal, origin.y - 3.0, origin.z - horizontal,
+                origin.x + horizontal, origin.y + 6.0, origin.z + horizontal);
     }
 }

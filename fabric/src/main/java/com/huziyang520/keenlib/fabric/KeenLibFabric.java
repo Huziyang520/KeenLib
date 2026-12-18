@@ -12,6 +12,7 @@ public class KeenLibFabric implements ModInitializer, ClientModInitializer {
     public void onInitialize() {
         KeenLib.init();
         KeenRecipes.bootstrap(null);
+        FabricRecipeSync.register();
     }
 
     @Override

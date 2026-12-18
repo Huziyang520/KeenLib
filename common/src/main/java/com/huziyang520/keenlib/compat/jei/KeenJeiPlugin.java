@@ -60,6 +60,7 @@ public final class KeenJeiPlugin implements IModPlugin {
             Constants.LOG.warn("JEI: no synced client recipes are available yet; KeenLib categories stay empty");
             return;
         }
+        int total = 0;
         for (KeenRecipeCategory category : categories) {
             RecipeType<KeenConversionRecipe> type;
             try {
@@ -72,7 +73,10 @@ public final class KeenJeiPlugin implements IModPlugin {
             Collection<RecipeHolder<KeenConversionRecipe>> holders = recipeMap.byType(type);
             category.updateHeight(holders);
             registration.addRecipes(category.getRecipeType(), new ArrayList<>(holders));
+            total += holders.size();
+            Constants.LOG.info("JEI: {} KeenLib recipes for {}", holders.size(), category.kind().id());
         }
+        Constants.LOG.info("JEI: registered {} KeenLib recipes from {} synced recipes", total, recipeMap.values().size());
     }
 
     @Override
