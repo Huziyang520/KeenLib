@@ -73,10 +73,6 @@ KeenNoticeApi.register(
 
 Notices are sent **locally on the client**, so client-only mods can use them too. `ONCE_PER_WORLD` remembers each world save / server address in `config/keenlib/notices.json`.
 
-### Bundled library
-
-The jar also ships **Camelot**, a shared runtime library maintained by the same author (MIT). See `NOTICE`.
-
 ### Links
 
 - GitHub: <https://github.com/Huziyang520/KeenLib>
@@ -159,10 +155,6 @@ KeenNoticeApi.register(
 ```
 
 提示由**客户端本地发送**，因此纯客户端模组也能使用；`ONCE_PER_WORLD` 会按世界（存档名 / 服务器地址）记录在 `config/keenlib/notices.json`。
-
-### 内置库
-
-本 jar 同时内置 **Camelot**（同作者维护的共享运行库，MIT 许可），详见 `NOTICE`。
 
 ### 链接
 

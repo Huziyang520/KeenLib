@@ -30,6 +30,7 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
 
     private static final Map<String, Pending> PENDING = new ConcurrentHashMap<>();
     private static IEventBus modBus;
+    private static Boolean clientSide;
 
     /** Called from the mod constructor; the loading event is where the legacy JSON is moved into the spec. */
     public static void install(IEventBus eventBus) {
@@ -38,6 +39,19 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
         }
         modBus = eventBus;
         eventBus.addListener(NeoForgeConfigSpecHelper::onConfigLoading);
+    }
+
+    /** @return whether Minecraft's client classes are present, which a dedicated server never has */
+    private static boolean clientSide() {
+        if (clientSide == null) {
+            try {
+                Class.forName("net.minecraft.client.gui.screens.Screen");
+                clientSide = Boolean.TRUE;
+            } catch (ClassNotFoundException e) {
+                clientSide = Boolean.FALSE;
+            }
+        }
+        return clientSide;
     }
 
     @Override
@@ -54,6 +68,13 @@ public final class NeoForgeConfigSpecHelper implements IConfigSpecHelper {
             defineGrouped(builder, config.entries(), values);
             ModConfigSpec spec = builder.build();
             container.registerConfig(type(scope), spec, fileName);
+            if (clientSide()) {
+                try {
+                    com.huziyang520.keenlib.neoforge.client.NeoForgeScreenBridge.attachTo(container);
+                } catch (Throwable t) {
+                    Constants.LOG.error("Failed to attach a config screen to {}", config.modId(), t);
+                }
+            }
             Binding binding = new Binding(spec, values);
             Pending pending = new Pending(binding, config, missing);
             PENDING.put(fileName, pending);
