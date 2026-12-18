@@ -152,7 +152,7 @@ keenlib_recipe_test/
 | **铁砧** `onAnvilLand` | 落下的铁砧落地放置方块后触发；落点 `pos` 即铁砧最终占据的格；`fall = max(getStartPos().y − pos.y, fallDistance)`，`fall < min_fall_distance` 跳过；在 `AABB(pos).inflate(radius)` 内找物品实体；**区域内所有可匹配批次一次全部转化**；产物生成在 `(pos.x+0.5, pos.y+1.05, pos.z+0.5)`，即铁砧顶面，并向上跳出。 |
 | **雷霆** `prepareLightning` / `finishLightning` | 闪电实体 `life == 2` 的 tick 开头**批量**消耗所有匹配批次并挂起产物（同时给本次涉及但未被消耗的原料挂上事件保护），同一 tick 结尾生成产物；在距雷击点 `radius`（默认 3.0）球内的物品实体中匹配；产物生成在雷击点（原测试格）并跳出。原版雷击会对半径 3.0 内实体造成 5.0 闪电伤害；受保护/事件保护的物品为 `invulnerable` 并清零火焰 tick，不会被这次雷击或其引发火焰销毁。 |
 | **火焰** `onItemTick` | 物品实体**所在方块**（`blockPosition()`）必须是火方块（`BaseFireBlock` 子类）；同一格内**所有匹配物品一次批量结算**。`duration` 以（维度、方块坐标、配方 id）计时：第一次匹配记起点，经过 `duration` tick 后结算；测试包 `duration` 均为 0（下一 tick 立即）。产物生成在物品位置并跳出。 |
-| **流体** `onItemTick` | 物品实体所在方块必须是匹配 `fluid` 的流体；`source_only: true` 时只认源方块（流动水不匹配）；方块为火时只走火焰配方。同一格内所有匹配物品一次批量结算。`duration` 同上。`consume_fluid` 只在**没有**流体输出时生效（按几率把源方块置空）；有流体输出时，成功则把该格替换为对应源流体。 |
+| **流体** `onItemTick` | 物品实体所在方块必须是匹配 `fluid` 的流体；`source_only: true` 时只认源方块（流动水不匹配）；方块为火时只走火焰配方。同一格内所有匹配物品一次批量结算。`duration` 同上。`consume_fluid` 可写布尔或 0..1 概率，只在**成功且没有**流体输出时判定（`false`/`0` 不消耗、`true`/`1` 必消耗、小数按概率把源方块置空）；有流体输出时，成功则把该格替换为对应源流体。 |
 | **爆炸** `prepareExplosion` / `finishExplosion` | `ServerExplosion.explode` 开头**批量**消耗所有匹配批次、并把本场涉及但未被消耗的原料标记为事件保护（`invulnerable`），结尾生成产物（所以产物不会被这次爆炸炸掉）；`power = explosion.radius()`，需 `min_power ≤ power ≤ max_power`；在距爆炸中心 `2 × power`（原版爆炸实际波及范围）内匹配物品；产物生成在爆炸中心并跳出。原版 TNT 的威力为 **4.0**。 |
 | **保护** | `infinite`：在物品 `minecraft:custom_data` 写入 `keenlib:stormproof: true`，拾取/重新丢弃后仍有效。`timed` / `until_picked_up`：只挂在当前物品实体上，拾取后失效。保护生效期间实体设为 `invulnerable` 且每 tick 清零 `remainingFireTicks`，因此雷击、火焰/岩浆、爆炸都不会销毁它；到期/事件结束后恢复。雷击/爆炸中未被消耗的原料在事件结束后继续受保护直到被捡起。 |
 

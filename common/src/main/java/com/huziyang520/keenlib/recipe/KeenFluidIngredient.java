@@ -65,13 +65,35 @@ public record KeenFluidIngredient(Fluid fluid, TagKey<Fluid> tag) {
             return List.of();
         }
         Optional<? extends Iterable<Holder<Fluid>>> named = BuiltInRegistries.FLUID.get(tag);
-        if (named.isEmpty()) {
-            return List.of();
+        if (named.isPresent()) {
+            List<Fluid> fromTag = java.util.stream.StreamSupport.stream(named.get().spliterator(), false)
+                    .map(Holder::value)
+                    .filter(f -> f != Fluids.EMPTY)
+                    .toList();
+            if (!fromTag.isEmpty()) {
+                return fromTag;
+            }
         }
-        return java.util.stream.StreamSupport.stream(named.get().spliterator(), false)
+        // Tags may not be bound yet when JEI builds a layout preview; resolve holders directly.
+        List<Fluid> resolved = BuiltInRegistries.FLUID.listElements()
+                .filter(holder -> holder.is(tag))
                 .map(Holder::value)
                 .filter(f -> f != Fluids.EMPTY)
                 .toList();
+        if (!resolved.isEmpty()) {
+            return resolved;
+        }
+        // Last-resort preview for the two vanilla fluid tags used by most datapacks.
+        if ("minecraft".equals(tag.location().getNamespace())) {
+            String path = tag.location().getPath();
+            if ("water".equals(path)) {
+                return List.of(Fluids.WATER);
+            }
+            if ("lava".equals(path)) {
+                return List.of(Fluids.LAVA);
+            }
+        }
+        return List.of();
     }
 
     public static KeenFluidIngredient ofFluid(Fluid fluid) {

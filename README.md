@@ -112,6 +112,7 @@ All five share the same item conversion model:
 - `chance` is the recipe success chance. On failure inputs are consumed when `consume_on_failure` is true (the default) and kept otherwise.
 - `protection` controls lightning, fire/lava and explosion immunity for outputs: `none`, `infinite`, `until_picked_up`, or `{"mode":"timed","ticks":N}`. The default is `until_picked_up` for lightning, fire and explosion recipes, and `none` for anvil and fluid recipes. A single output entry can override the recipe-level value. `infinite` marks the stack so it stays protected after being dropped again; `until_picked_up` only covers the current item entity. Inputs involved in a lightning or explosion conversion are protected while the event resolves, so they are converted rather than destroyed.
 - Kind-specific fields: anvil `min_fall_distance` and `radius`; lightning `radius`; fluid `fluid`, `source_only`, `consume_fluid` and `duration`; fire `duration`; explosion `min_power` and `max_power`. `duration` is measured in ticks.
+- For fluid recipes, `consume_fluid` accepts a boolean or a 0..1 probability and is rolled only on success when the recipe has no fluid output: `false`/`0` leaves the fluid block in place, `true`/`1` always clears it. When a fluid output is rolled, the source block is replaced by that output instead.
 
 `KeenRecipes.recipes(serverLevel, kind)` returns the loaded recipes for one kind, `KeenRecipes.type(kind)` / `serializer(kind)` expose the registered objects, and `KeenRecipes.matches(recipe, stacks)` checks item inputs. The bundled `examples/keenlib_recipe_test` datapack contains two test recipes per kind with commands.
 
@@ -237,6 +238,7 @@ KeenLib 提供五类数据包配方。把 JSON 放到 `data/<命名空间>/recip
 - `chance` 为配方成功率；失败时输入是否消耗由 `consume_on_failure` 决定（默认消耗）。
 - `protection` 控制产物对雷击、火焰/岩浆与爆炸伤害的免疫：`none`、`infinite`、`until_picked_up` 或 `{"mode":"timed","ticks":N}`；雷霆、火焰、爆炸配方默认 `until_picked_up`，铁砧、流体默认 `none`；单个输出项可覆盖配方级设置。`infinite` 会标记物品堆叠，重新掉落仍有效；`until_picked_up` 只保护当前物品实体。雷霆/爆炸转化中涉及的原料在事件结算期间受保护，会被正常转化而不是炸毁/劈毁。
 - 各类型专属字段：铁砧 `min_fall_distance`、`radius`；雷霆 `radius`；流体 `fluid`、`source_only`、`consume_fluid`、`duration`；火焰 `duration`；爆炸 `min_power`、`max_power`。`duration` 单位为 tick。
+- 流体配方的 `consume_fluid` 可写布尔值或 0..1 概率，仅在配方成功且没有流体输出时判定：`false`/`0` 不消耗流体方块，`true`/`1` 必定清空；若产物流体被掷中，则该格替换为产物流体。
 
 `KeenRecipes.recipes(serverLevel, kind)` 返回某类已加载配方，`KeenRecipes.type(kind)` / `serializer(kind)` 暴露注册对象，`KeenRecipes.matches(recipe, stacks)` 用于检查物品输入。随仓库提供的 `examples/keenlib_recipe_test` 数据包含每类两个测试配方与测试指令。
 
