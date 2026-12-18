@@ -28,7 +28,7 @@ public enum KeenRecipeKind {
     }
 
     public KeenOutputProtection defaultProtection() {
-        return this == LIGHTNING || this == FIRE_TRANSMUTATION
+        return this == LIGHTNING || this == FIRE_TRANSMUTATION || this == EXPLOSION_TRANSMUTATION
                 ? KeenOutputProtection.UNTIL_PICKED_UP
                 : KeenOutputProtection.NONE;
     }

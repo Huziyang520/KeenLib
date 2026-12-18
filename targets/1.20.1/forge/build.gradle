@@ -1,0 +1,33 @@
+plugins {
+    id 'multiloader-common'
+    id 'net.minecraftforge.gradle'
+}
+
+sourceSets.main.java.setSrcDirs([rootProject.file('common/src/main/java'),
+                                 rootProject.file('forge/src/main/java')])
+sourceSets.main.resources.setSrcDirs([rootProject.file('common/src/main/resources'),
+                                      rootProject.file('forge/src/main/resources')])
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+}
+
+repositories {
+    maven {
+        name = 'MinecraftForge'
+        url = uri('https://maven.minecraftforge.net/')
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    def portJar = rootProject.file('libs/neoconfigurationscreenport-0.7.0-forge-1.20.1.jar')
+    if (portJar.exists()) {
+        compileOnly(files(portJar))
+    }
+}
+
+// FG6 不会自动把 jar 接到 reobfJar 上；漏了这步产物里还是 mojmap 名，运行期报 NoSuchMethodError
+tasks.named('jar') {
+    finalizedBy 'reobfJar'
+}

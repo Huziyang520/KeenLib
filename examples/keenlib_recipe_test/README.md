@@ -111,10 +111,10 @@ keenlib_recipe_test/
 | L2 | `lightning_copper_amethyst` | 雷霆 | 铜锭 ×2 + 红石 ×1 | 紫水晶碎片 ×2（100%） | 下界石英 ×1（50%） | **0.75** | true | 配方级 `"until_picked_up"` | 多→多 | `radius: 3.0` |
 | F1 | `fluid_water_clay_brick` | 流体 | 水（源）+ 黏土球 ×1 | 红砖 ×1（100%） | — | 1.0 | true | 默认 none | 1→1，流体→物品 | `fluid: "minecraft:water"`、`source_only: true`、`consume_fluid: true`、`duration: 0` |
 | F2 | `fluid_water_magma_lava` | 流体 | `#minecraft:water`（源）+ 岩浆膏 ×1 | 熔岩源流体（100%，`fluid` 输出） | — | 1.0 | true | 默认 none | 1→1，流体→流体 | `fluid: "#minecraft:water"`、`source_only: true`、`consume_fluid: false`、`duration: 0` |
-| R1 | `fire_ancient_debris_nether_brick` | 火焰 | 远古残骸 ×1（耐火） | 下界砖 ×1（100%，`timed` 100 tick） | — | 1.0 | true | 输出级覆盖（配方未写，默认 `until_picked_up`） | 1→1 | `duration: 40` |
+| R1 | `fire_ancient_debris_nether_brick` | 火焰 | 远古残骸 ×1（耐火） | 下界砖 ×1（100%，`timed` 100 tick） | — | 1.0 | true | 输出级覆盖（配方未写，默认 `until_picked_up`） | 1→1 | `duration: 0`（瞬间） |
 | R2 | `fire_egg_cake` | 火焰 | 鸡蛋 ×2 + 小麦 ×2 | 蛋糕 ×1（100%） | 面包 ×1（50%） | 1.0 | true | 配方级 `"infinite"` | 多→多 | `duration: 0`（默认） |
-| E1 | `explosion_gunpowder_fire_charge` | 爆炸 | 火药 ×1 | 火焰弹 ×1（100%） | — | 1.0 | true | 配方级 `"none"` | 1→1 | `min_power`/`max_power` 默认 |
-| E2 | `explosion_multi_compression` | 爆炸 | 圆石 ×2 + 煤炭 ×1 | 石头 ×2（100%） | 燧石 ×1（50%） | 1.0 | true | 配方级 `"none"` | 多→多 | `min_power: 4.0`、`max_power: 4.0` |
+| E1 | `explosion_gunpowder_fire_charge` | 爆炸 | 火药 ×1 | 火焰弹 ×1（100%） | — | 1.0 | true | 配方级 `"until_picked_up"` | 1→1 | `min_power`/`max_power` 默认 |
+| E2 | `explosion_multi_compression` | 爆炸 | 圆石 ×2 + 煤炭 ×1 | 石头 ×2（100%） | 燧石 ×1（50%） | 1.0 | true | 配方级 `"until_picked_up"` | 多→多 | `min_power: 4.0`、`max_power: 4.0` |
 
 ### 要求 → 配方对照
 
@@ -129,12 +129,12 @@ keenlib_recipe_test/
 | `consume_on_failure` true / false | true：L2（可观察：25% 失败时 3 个输入全消失）；false：A2（可观察：50% 失败时绿宝石保留）；其余为 true |
 | `protection` timed | L1 萤石粉 200 tick（10 秒）、R1 下界砖 100 tick（5 秒） |
 | `protection` infinite | L1 金粒、R2 蛋糕/面包 |
-| `protection` until_picked_up | L2 紫水晶碎片、下界石英（配方级） |
-| `protection` none | A1、A2、E1、E2 显式写 `none`（字符串 / 对象两种写法）；F1/F2 走默认 none 未显式写 |
+| `protection` until_picked_up | L2 紫水晶碎片、下界石英；E1 火焰弹；E2 石头/燧石（均为配方级） |
+| `protection` none | A1、A2 显式写 `none`（字符串 / 对象两种写法）；F1/F2 走默认 none 未显式写 |
 | 流体→物品 | F1 |
 | 流体→流体 | F2（水→熔岩源方块；输入用 `#minecraft:water` 标签写法） |
 | 铁砧 `min_fall_distance` | A1 = 2.0（负例：只落 1 格不触发）；A2 默认 0 |
-| 火焰 `duration > 0` | R1 = 40 tick（2 秒）；R2 默认 0（立即） |
+| 火焰瞬间转化 | R1、R2 均为 `duration: 0`（落火后下一 tick 立即结算）；API 仍支持 `duration > 0` |
 | 爆炸单对单 | E1；E2 额外覆盖 `min_power`/`max_power` 与多对多 |
 | `radius` 字段 | A1 显式 0.25（默认）、A2 0.5（非默认）、L1/L2 显式 3.0（默认） |
 | 输入物品互不冲突 | 全包 13 种输入互不重复：铁锭、绿宝石、金锭、铜锭、红石、黏土球、岩浆膏、远古残骸、鸡蛋、小麦、火药、圆石、煤炭；输出均与自身输入不同物品 |
@@ -143,20 +143,20 @@ keenlib_recipe_test/
 
 ## 4. 关键机制速查（写指令/看现象前先读）
 
-字段默认值（与 `KeenConversionRecipe.codec` 一致）：`outputs`、`byproducts` 可省略（但两者至少一个非空）；`chance` 默认 `1.0`；`consume_on_failure` 默认 `true`；`protection` 默认——雷霆/火焰 = `until_picked_up`，其余 = `none`；`duration` 默认 `0`；`radius` 默认——铁砧 `0.25`、雷霆 `3.0`；`min_fall_distance` 默认 `0`；`fluid` 仅 `fluid_crafting` 必填；`source_only` 默认 `true`；`consume_fluid` 默认 `false`（可写布尔或 0..1 数值）；`min_power` 默认 `0`、`max_power` 默认极大。
+字段默认值（与 `KeenConversionRecipe.codec` 一致）：`outputs`、`byproducts` 可省略（但两者至少一个非空）；`chance` 默认 `1.0`；`consume_on_failure` 默认 `true`；`protection` 默认——雷霆/火焰/爆炸 = `until_picked_up`，铁砧/流体 = `none`；`duration` 默认 `0`；`radius` 默认——铁砧 `0.25`、雷霆 `3.0`；`min_fall_distance` 默认 `0`；`fluid` 仅 `fluid_crafting` 必填；`source_only` 默认 `true`；`consume_fluid` 默认 `false`（可写布尔或 0..1 数值）；`min_power` 默认 `0`、`max_power` 默认极大。
 
 保护写法：`"none"` / `"infinite"` / `"until_picked_up"` 字符串，或 `{"mode":"timed","ticks":200}` 对象（`timed` 必须带 `ticks>0`，不能写成字符串 `"timed"`）。配方级 `protection` 是默认值，单个输出可写自己的 `protection` 覆盖。
 
 | 触发 | 运行时行为（`KeenRecipeRuntime` / Mixin 源码结论） |
 |---|---|
-| **铁砧** `onAnvilLand` | 落下的铁砧落地放置方块后触发；落点 `pos` 即铁砧最终占据的格；`fall = max(getStartPos().y − pos.y, fallDistance)`，`fall < min_fall_distance` 跳过；在 `AABB(pos).inflate(radius)` 内找物品实体；产物生成在 `(pos.x+0.5, pos.y+1.0, pos.z+0.5)`，即铁砧顶面。 |
-| **雷霆** `prepareLightning` / `finishLightning` | 闪电实体 `life == 2` 的 tick 开头消耗输入并挂起产物，同一 tick 结尾生成产物；在距雷击点 `radius`（默认 3.0）球内的物品实体中匹配；产物生成在雷击点（原测试格）。原版雷击会对半径 3.0 内实体造成 5.0 闪电伤害——物品只有 5 点耐久，**未受保护的物品被劈中会直接销毁**；受保护则 `hurtServer` 被拦截。 |
-| **火焰** `onItemTick` | 物品实体**所在方块**（`blockPosition()`）必须是火方块（`BaseFireBlock` 子类）；`duration` 以（维度、方块坐标、配方 id）计时：第一次匹配记起点，经过 `duration` tick 后结算；产物生成在物品位置。 |
-| **流体** `onItemTick` | 物品实体所在方块必须是匹配 `fluid` 的流体；`source_only: true` 时只认源方块（流动水不匹配）；方块为火时只走火焰配方。`duration` 同上。`consume_fluid` 只在**没有**流体输出时生效（按几率把源方块置空）；有流体输出时，成功则把该格替换为对应源流体。 |
-| **爆炸** `prepareExplosion` / `finishExplosion` | `ServerExplosion.explode` 开头消耗输入、结尾生成产物（所以产物不会被这次爆炸炸掉）；`power = explosion.radius()`，需 `min_power ≤ power ≤ max_power`；在距爆炸中心 `power` 内的物品实体中匹配；产物生成在爆炸中心。原版 TNT 的威力为 **4.0**。 |
-| **保护** | `infinite`：在物品 `minecraft:custom_data` 写入 `keenlib:stormproof: true`，拾取/重新丢弃后仍有效。`timed` / `until_picked_up`：只挂在当前物品实体上（`WeakHashMap`），拾取后失效。保护只拦截雷击（`IS_LIGHTNING`）与火焰/岩浆（`IS_FIRE`）伤害，并让物品在火中 `fireImmune`。 |
+| **铁砧** `onAnvilLand` | 落下的铁砧落地放置方块后触发；落点 `pos` 即铁砧最终占据的格；`fall = max(getStartPos().y − pos.y, fallDistance)`，`fall < min_fall_distance` 跳过；在 `AABB(pos).inflate(radius)` 内找物品实体；**区域内所有可匹配批次一次全部转化**；产物生成在 `(pos.x+0.5, pos.y+1.05, pos.z+0.5)`，即铁砧顶面，并向上跳出。 |
+| **雷霆** `prepareLightning` / `finishLightning` | 闪电实体 `life == 2` 的 tick 开头**批量**消耗所有匹配批次并挂起产物（同时给本次涉及但未被消耗的原料挂上事件保护），同一 tick 结尾生成产物；在距雷击点 `radius`（默认 3.0）球内的物品实体中匹配；产物生成在雷击点（原测试格）并跳出。原版雷击会对半径 3.0 内实体造成 5.0 闪电伤害；受保护/事件保护的物品为 `invulnerable` 并清零火焰 tick，不会被这次雷击或其引发火焰销毁。 |
+| **火焰** `onItemTick` | 物品实体**所在方块**（`blockPosition()`）必须是火方块（`BaseFireBlock` 子类）；同一格内**所有匹配物品一次批量结算**。`duration` 以（维度、方块坐标、配方 id）计时：第一次匹配记起点，经过 `duration` tick 后结算；测试包 `duration` 均为 0（下一 tick 立即）。产物生成在物品位置并跳出。 |
+| **流体** `onItemTick` | 物品实体所在方块必须是匹配 `fluid` 的流体；`source_only: true` 时只认源方块（流动水不匹配）；方块为火时只走火焰配方。同一格内所有匹配物品一次批量结算。`duration` 同上。`consume_fluid` 只在**没有**流体输出时生效（按几率把源方块置空）；有流体输出时，成功则把该格替换为对应源流体。 |
+| **爆炸** `prepareExplosion` / `finishExplosion` | `ServerExplosion.explode` 开头**批量**消耗所有匹配批次、并把本场涉及但未被消耗的原料标记为事件保护（`invulnerable`），结尾生成产物（所以产物不会被这次爆炸炸掉）；`power = explosion.radius()`，需 `min_power ≤ power ≤ max_power`；在距爆炸中心 `2 × power`（原版爆炸实际波及范围）内匹配物品；产物生成在爆炸中心并跳出。原版 TNT 的威力为 **4.0**。 |
+| **保护** | `infinite`：在物品 `minecraft:custom_data` 写入 `keenlib:stormproof: true`，拾取/重新丢弃后仍有效。`timed` / `until_picked_up`：只挂在当前物品实体上，拾取后失效。保护生效期间实体设为 `invulnerable` 且每 tick 清零 `remainingFireTicks`，因此雷击、火焰/岩浆、爆炸都不会销毁它；到期/事件结束后恢复。雷击/爆炸中未被消耗的原料在事件结束后继续受保护直到被捡起。 |
 
-> **为什么 R1 用“远古残骸”当输入？** 26.4 的火方块对非耐火物品**每 tick**造成 1.0 `inFire` 伤害（`BaseFireBlock.entityInside` → `runAfter(FIRE_IGNITE, e -> e.hurt(inFire, fireDamage))`；`ItemEntity.hurtServer` 直接扣 `health`，初始 5）。普通物品放进火里约 5 tick（0.25 秒）就烧毁，等不到 `duration > 0` 的计时；`minecraft:ancient_debris` 在 26.4 带火焰伤害抗性（`Items` 字节码：`ANCIENT_DEBRIS` 使用 `Properties.fireResistant()`），可以在火里稳定停留，所以用它测 `duration: 40`。R2 的输入是普通物品，但 `duration: 0` 在物品 tick 开头就结算并消耗，不会被火烧到。
+> **关于火焰输入**：26.4 的火方块对非耐火物品**每 tick**造成 1.0 `inFire` 伤害（普通物品约 5 tick 烧毁）。现在测试包 R1、R2 都改为 `duration: 0`，物品 tick 开头就结算并消耗，所以普通物品也不会被火烧到；R1 仍用耐火的 `minecraft:ancient_debris` 作为火焰配方输入的稳定示例。若将来写 `duration > 0` 的火焰配方，请使用耐火输入或给足保护。
 
 ---
 
@@ -420,24 +420,23 @@ keenlib_recipe_test/
 
 > 为了不站在火里、也不在产物生成时自动拾取，下面 R1/R2 的流程是：站在测试格 → `setblock ~ ~ ~ minecraft:fire` → 退到东侧 2 格（`~2`）→ 从 `~-2` 向原测试格投料。投料行里的 `~-2 ~0.2 ~` 就是原测试格。
 
-#### R1 `keenlib_test:fire_ancient_debris_nether_brick` — 远古残骸在火中停留 2 秒 → 下界砖（timed 5 秒）
+#### R1 `keenlib_test:fire_ancient_debris_nether_brick` — 远古残骸落火瞬间 → 下界砖（timed 5 秒）
 
-- 输入：`minecraft:ancient_debris` ×1（26.4 中带火焰伤害抗性，不会被火烧毁；这是 `duration > 0` 能成立的关键）
+- 输入：`minecraft:ancient_debris` ×1（26.4 中带火焰伤害抗性，作为火焰输入的稳定示例）
 - 主产物：`minecraft:nether_brick` ×1（100%），保护 `{"mode":"timed","ticks":100}`（100 tick = 5 秒）
 - 配方级未写 `protection`（火焰默认 `until_picked_up`），输出覆盖为 `timed`
-- 成功率 1.0，`consume_on_failure: true`，**`duration: 40`**（40 tick = 2 秒）
+- 成功率 1.0，`consume_on_failure: true`，**`duration: 0`**（瞬间：落火后下一 tick 立即结算）
 
 ```
 # [R1] fire_ancient_debris_nether_brick —— 站在测试格时执行
 /setblock ~ ~ ~ minecraft:fire
 /tp @s ~2 ~ ~
-# 以下 ~-2 指向原测试格：远古残骸耐火，会在火里停留约 2 秒（40 tick）
+# 以下 ~-2 指向原测试格：落火后下一 tick 立即结算
 /summon minecraft:item ~-2 ~0.2 ~ {Item:{id:"minecraft:ancient_debris",count:1},PickupDelay:32767s}
 ```
 
 预期（你站在东侧 2 格观察）：
-- 远古残骸在火里**不会烧毁**，也不会立刻变化；
-- 约 **2 秒后**远古残骸消失，火里出现 **1 个下界砖**（这就是 `duration: 40` 的计时；若没有 `duration` 会立刻出现）；
+- 投料后**立即**（下一 tick）远古残骸消失，火里出现 **1 个下界砖**并向上跳出；
 - 下界砖带 `timed` 100 tick 保护：出现后约 **5 秒内**它留在火里不烧；保护到期后（约再 0.25 秒，物品 5 点耐久 × 每 tick 1 点火焰伤害）**被火烧毁消失**。总计约在点火后 7~8 秒消失。
 - 若砖一直没被烧掉：多半是火先自然熄灭了（无火则不掉血，保护到期也不受影响）。重新执行 `/setblock ~-2 ~ ~ minecraft:fire` 再等几秒，砖（已无保护）就会被烧掉。
 - 可选：`/data get entity @e[type=item,limit=1,sort=nearest] Item` 在砖出现后、保护到期前查看；保护是实体级的，不会写入物品数据。
@@ -494,7 +493,7 @@ keenlib_recipe_test/
 
 ### 5.5 爆炸 `keenlib:explosion_transmutation`（E1、E2）
 
-默认 `protection = none`、`min_power = 0`、`max_power` 极大。原版 TNT 爆炸威力 `power = 4.0`（`PrimedTnt.DEFAULT_EXPLOSION_POWER = 4.0f`）；`ServerExplosion.explode` 开头消耗输入、结尾生成产物（产物不会被这次爆炸炸掉），产物生成在爆炸中心（约测试格地面）。TNT 从 `~ ~1 ~` 召唤后落到测试格，`fuse:20` 即约 1 秒后爆炸。
+默认 `protection = until_picked_up`、`min_power = 0`、`max_power` 极大。原版 TNT 爆炸威力 `power = 4.0`（`PrimedTnt.DEFAULT_EXPLOSION_POWER = 4.0f`）；`ServerExplosion.explode` 开头**批量**消耗所有匹配批次，并给本次涉及但未被消耗的原料挂事件保护（`invulnerable`），结尾生成产物（产物不会被这次爆炸炸掉），产物生成在爆炸中心（约测试格地面）并跳出。TNT 从 `~ ~1 ~` 召唤后落到测试格，`fuse:20` 即约 1 秒后爆炸。
 
 > **爆炸会破坏地形**（还会波及周围方块）。强烈建议先铺黑曜石地面（TNT 炸不坏），并先做完前面的 F1/F2 复位（拆掉石头四壁）：
 
@@ -511,7 +510,7 @@ keenlib_recipe_test/
 
 - 输入：`minecraft:gunpowder` ×1
 - 主产物：`minecraft:fire_charge` ×1（100%）
-- 成功率 1.0，`consume_on_failure: true`，保护 `"none"`；`min_power`/`max_power` 未写（默认 0 ~ 极大，任何爆炸都匹配）
+- 成功率 1.0，`consume_on_failure: true`，保护 `"until_picked_up"`；`min_power`/`max_power` 未写（默认 0 ~ 极大，任何爆炸都匹配）
 
 ```
 # [E1] explosion_gunpowder_fire_charge —— 站在测试格时执行
@@ -521,7 +520,7 @@ keenlib_recipe_test/
 /tp @s ~8 ~ ~
 ```
 
-预期：约 1 秒后 TNT 在测试格爆炸（你在东侧 8 格，不会被炸飞）；火药在爆炸前被消耗；爆炸结束后爆炸中心出现 **1 个火焰弹**（约 0.5 秒后可拾取）。等听到爆炸后走回测试格（或 `/tp @s ~-8 ~ ~`）查看：应看到 1 个火焰弹；若没铺黑曜石，它可能掉在坑底。
+预期：约 1 秒后 TNT 在测试格爆炸（你在东侧 8 格，不会被炸飞）；火药在爆炸前被消耗（不是被炸没的）；爆炸结束后爆炸中心出现 **1 个火焰弹**并跳出（约 0.5 秒后可拾取，带 `until_picked_up` 保护）。等听到爆炸后走回测试格（或 `/tp @s ~-8 ~ ~`）查看：应看到 1 个火焰弹；若没铺黑曜石，它可能掉在坑底。
 
 复位（回到测试格后执行）：
 
@@ -535,7 +534,7 @@ keenlib_recipe_test/
 - 输入：`minecraft:cobblestone` ×2、`minecraft:coal` ×1
 - 主产物：`minecraft:stone` ×2（100%）
 - 副产物：`minecraft:flint` ×1（50%）
-- 成功率 1.0，`consume_on_failure: true`，保护 `"none"`，**`min_power: 4.0`、`max_power: 4.0`**（只匹配威力恰为 4.0 的爆炸；原版 TNT 正好是 4.0）
+- 成功率 1.0，`consume_on_failure: true`，保护 `"until_picked_up"`，**`min_power: 4.0`、`max_power: 4.0`**（只匹配威力恰为 4.0 的爆炸；原版 TNT 正好是 4.0）
 - 触发：TNT 爆炸时 3 个输入都在爆炸中心 `power`（4.0）格内（测试格就在中心）。
 
 ```
@@ -547,7 +546,7 @@ keenlib_recipe_test/
 /tp @s ~8 ~ ~
 ```
 
-预期：约 1 秒后 TNT 爆炸；3 个输入全部消耗；走回测试格后可见爆炸中心有 **2 个石头**，约 50% 额外出现 **1 个燧石**。E1 与 E2 输入物品互不重叠，所以同一场爆炸只会触发输入齐全的那一条（两条输入都在时两条都会触发）。
+预期：约 1 秒后 TNT 爆炸；3 个输入全部消耗（原料在爆炸期间受事件保护，不会被炸没）；走回测试格后可见爆炸中心有 **2 个石头**并跳出，约 50% 额外出现 **1 个燧石**。E1 与 E2 输入物品互不重叠，所以同一场爆炸只会触发输入齐全的那一条（两条输入都在时两条都会触发）。
 
 复位（回到测试格后执行）：
 
@@ -558,16 +557,63 @@ keenlib_recipe_test/
 
 （若没铺黑曜石，爆炸后可用 `/fill ~-4 ~-1 ~-4 ~4 ~-1 ~4 minecraft:stone` 之类把脚下填平；注意相对坐标要以你仍站在原测试格为前提。）
 
+### 5.6 批量处理验证
+
+一次事件 / 一次方块 tick 会把区域内**所有可匹配批次**全部转化，不会一个一个慢慢来；产物会明显向上跳出。下面每个示例都放在新测试格执行（先复位）。
+
+**雷霆批量**（3 个金锭一次雷击 → 6 个萤石粉，另每个金锭独立 50% 掉 1 个金粒）：
+
+```
+/summon minecraft:item ~ ~0.2 ~ {Item:{id:"minecraft:gold_ingot",count:3},PickupDelay:32767s}
+/tp @s ~4 ~ ~
+/summon minecraft:lightning_bolt ~-4 ~ ~
+```
+
+**铁砧批量**（3 个铁锭一次落地 → 9 个铁粒；3 个铁锭各自 25% 掉沙砾）：
+
+```
+/summon minecraft:item ~ ~0.2 ~ {Item:{id:"minecraft:iron_ingot",count:3},PickupDelay:32767s}
+/tp @s ~2 ~ ~
+/summon minecraft:falling_block ~-2 ~5 ~ {BlockState:{Name:"minecraft:anvil"},Time:1}
+```
+
+**流体批量**（3 个黏土球同一 tick 全变 3 个红砖；水消耗一次）：
+
+```
+/setblock ~1 ~ ~ minecraft:stone
+/setblock ~-1 ~ ~ minecraft:stone
+/setblock ~ ~ ~1 minecraft:stone
+/setblock ~ ~ ~-1 minecraft:stone
+/setblock ~ ~ ~ minecraft:water
+/summon minecraft:item ~ ~0.2 ~ {Item:{id:"minecraft:clay_ball",count:3},PickupDelay:32767s}
+```
+
+**火焰批量**（3 个远古残骸瞬间全变 3 个下界砖；3 个鸡蛋 + 3 个小麦一次全变 3 个蛋糕，各 50% 掉面包）：
+
+```
+/setblock ~ ~ ~ minecraft:fire
+/tp @s ~2 ~ ~
+/summon minecraft:item ~-2 ~0.2 ~ {Item:{id:"minecraft:ancient_debris",count:3},PickupDelay:32767s}
+```
+
+**爆炸批量**（3 个火药一次爆炸全变 3 个火焰弹，且原料不会在爆炸中丢失）：
+
+```
+/summon minecraft:item ~ ~0.2 ~ {Item:{id:"minecraft:gunpowder",count:3},PickupDelay:32767s}
+/summon minecraft:tnt ~ ~1 ~ {fuse:20}
+/tp @s ~8 ~ ~
+```
+
 ---
 
 ## 6. 保护模式验证汇总
 
 | 模式 | 配方 / 产物 | 验证方法 | 预期 |
 |---|---|---|---|
-| `none` | A1 铁粒、A2 钻石、E1 火焰弹、E2 石头/燧石（显式）；F1/F2 默认 | 例：A1 落地后你站在东侧 2 格，再 `/tp @s ~2 ~ ~`（到东侧 4 格）后 `/summon minecraft:lightning_bolt ~-4 ~ ~`，雷劈在铁砧顶面的铁粒上 | 铁粒（无保护）被雷击直接销毁；`/data get` 查不到 `keenlib:stormproof` |
+| `none` | A1 铁粒、A2 钻石（显式）；F1/F2 默认 | 例：A1 落地后你站在东侧 2 格，再 `/tp @s ~2 ~ ~`（到东侧 4 格）后 `/summon minecraft:lightning_bolt ~-4 ~ ~`，雷劈在铁砧顶面的铁粒上 | 铁粒（无保护）被雷击直接销毁；`/data get` 查不到 `keenlib:stormproof` |
 | `timed` | L1 萤石粉 200 tick；R1 下界砖 100 tick | L1：落雷后 10 秒内补劈一次 → 存活；超过 10 秒再劈 → 销毁。R1：下界砖出现后约 5 秒内留在火里，到期后被火烧毁 | 到点前免疫雷/火，到点后正常受伤 |
 | `infinite` | L1 金粒；R2 蛋糕、面包 | 拾取后再丢进火里 / 再被雷劈；`/data get entity @e[type=item,limit=1,sort=nearest] Item` | 一直存活；`Item` 的 `components` 里 `"minecraft:custom_data"` 含 `keenlib:stormproof` |
-| `until_picked_up` | L2 紫水晶碎片、下界石英（配方级） | 产出后立刻再劈一次 → 存活；拾取后在别处重新丢下 → 再劈 → 销毁 | 保护随物品实体存在，拾取即失效 |
+| `until_picked_up` | L2 紫水晶碎片、下界石英；E1 火焰弹；E2 石头/燧石（配方级） | L2：产出后立刻再劈一次 → 存活；拾取后在别处重新丢下 → 再劈 → 销毁。E1/E2：爆炸后产物带保护，可再 `/summon minecraft:tnt ~ ~1 ~ {fuse:20}` 炸一次验证存活 | 保护随物品实体存在，拾取即失效 |
 
 > 提示：`/data get entity @e[type=item,limit=1,sort=nearest] Item` 需要附近有物品实体；`sort=nearest` 取离你最近的一个。输出里应能看到类似 `components:{"minecraft:custom_data":{...keenlib:stormproof...}}` 的内容（具体文本格式待实机确认）。
 

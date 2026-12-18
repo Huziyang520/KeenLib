@@ -19,26 +19,32 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 /**
- * Server-side matching, consumption and output delivery for the in-world recipes.
+ * Server-side matching, batch consumption and output delivery for the in-world recipes.
+ * One event or one block tick converts every matching batch in the affected area.
  */
 public final class KeenRecipeRuntime {
 
     private static final Map<LightningBolt, PendingCraft> PENDING_LIGHTNING = new WeakHashMap<>();
     private static final Map<ServerExplosion, PendingCraft> PENDING_EXPLOSIONS = new WeakHashMap<>();
     private static final Map<DurationKey, Long> DURATION_START = new HashMap<>();
+    private static final Set<ItemEntity> NO_EXCLUSIONS = Collections.emptySet();
+    private static final int MAX_BATCHES = 4096;
 
     private KeenRecipeRuntime() {
     }
 
-    private record DurationKey(ResourceKey<Level> dimension, BlockPos pos, String recipeId, int entityId) {
+    private record DurationKey(ResourceKey<Level> dimension, BlockPos pos, String recipeId) {
     }
 
     private record PendingItem(ItemStack stack, KeenOutputProtection protection, Vec3 pos) {
@@ -46,6 +52,7 @@ public final class KeenRecipeRuntime {
 
     private static final class PendingCraft {
         private final List<PendingItem> items = new ArrayList<>();
+        private final Set<ItemEntity> protectedInputs = Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
     private record MatchPlan(Map<ItemEntity, Integer> used) {
@@ -59,7 +66,7 @@ public final class KeenRecipeRuntime {
         double fall = Math.max(0.0, Math.max(falling.getStartPos().getY() - pos.getY(), falling.fallDistance));
         double maxRadius = recipes.stream().mapToDouble(h -> h.value().radius()).max().orElse(0.25);
         List<ItemEntity> pool = itemEntities(level, new AABB(pos).inflate(maxRadius + 0.5), null);
-        Vec3 spawn = new Vec3(pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5);
+        Vec3 spawn = new Vec3(pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5);
         for (RecipeHolder<KeenConversionRecipe> holder : recipes) {
             KeenConversionRecipe recipe = holder.value();
             if (fall + 1.0E-6 < recipe.minFallDistance()) {
@@ -73,7 +80,7 @@ public final class KeenRecipeRuntime {
                 }
             }
             if (!candidates.isEmpty()) {
-                craftRecipe(level, recipe, candidates, spawn, null, null);
+                craftBatches(level, recipe, candidates, spawn, null, null, null);
                 pool.removeIf(ItemEntity::isRemoved);
             }
         }
@@ -98,11 +105,11 @@ public final class KeenRecipeRuntime {
                 }
             }
             if (!candidates.isEmpty()) {
-                craftRecipe(level, recipe, candidates, origin, null, pending);
+                craftBatches(level, recipe, candidates, origin, null, pending, pending.protectedInputs);
                 pool.removeIf(ItemEntity::isRemoved);
             }
         }
-        if (!pending.items.isEmpty()) {
+        if (!pending.items.isEmpty() || !pending.protectedInputs.isEmpty()) {
             PENDING_LIGHTNING.put(bolt, pending);
         }
     }
@@ -111,6 +118,7 @@ public final class KeenRecipeRuntime {
         PendingCraft pending = PENDING_LIGHTNING.remove(bolt);
         if (pending != null) {
             spawnPending(level, pending);
+            endEventProtection(pending);
         }
     }
 
@@ -123,27 +131,29 @@ public final class KeenRecipeRuntime {
         if (power <= 0.0) {
             return;
         }
+        // Vanilla blast damage reaches entities within radius * 2.
+        double reach = power * 2.0;
         Vec3 center = explosion.center();
-        List<ItemEntity> pool = itemEntities(level, box(center, power), null);
+        List<ItemEntity> pool = itemEntities(level, box(center, reach), null);
         PendingCraft pending = new PendingCraft();
         for (RecipeHolder<KeenConversionRecipe> holder : recipes) {
             KeenConversionRecipe recipe = holder.value();
             if (power < recipe.minPower() || power > recipe.maxPower()) {
                 continue;
             }
-            double radiusSq = power * power;
+            double reachSq = reach * reach;
             List<ItemEntity> candidates = new ArrayList<>();
             for (ItemEntity item : pool) {
-                if (!item.isRemoved() && item.position().distanceToSqr(center) <= radiusSq) {
+                if (!item.isRemoved() && item.position().distanceToSqr(center) <= reachSq) {
                     candidates.add(item);
                 }
             }
             if (!candidates.isEmpty()) {
-                craftRecipe(level, recipe, candidates, center, null, pending);
+                craftBatches(level, recipe, candidates, center, null, pending, pending.protectedInputs);
                 pool.removeIf(ItemEntity::isRemoved);
             }
         }
-        if (!pending.items.isEmpty()) {
+        if (!pending.items.isEmpty() || !pending.protectedInputs.isEmpty()) {
             PENDING_EXPLOSIONS.put(explosion, pending);
         }
     }
@@ -152,6 +162,7 @@ public final class KeenRecipeRuntime {
         PendingCraft pending = PENDING_EXPLOSIONS.remove(explosion);
         if (pending != null) {
             spawnPending(level, pending);
+            endEventProtection(pending);
         }
     }
 
@@ -188,12 +199,12 @@ public final class KeenRecipeRuntime {
         List<ItemEntity> candidates = itemEntities(level, new AABB(pos).inflate(0.75),
                 item -> item.blockPosition().equals(pos));
         if (candidates.isEmpty()) {
+            removeDurationKeys(level, pos);
             return;
         }
         for (RecipeHolder<KeenConversionRecipe> holder : recipes) {
             KeenConversionRecipe recipe = holder.value();
-            DurationKey key = new DurationKey(level.dimension(), pos, holder.id().identifier().toString(),
-                    ticking.getId());
+            DurationKey key = new DurationKey(level.dimension(), pos, holder.id().identifier().toString());
             if (kind == KeenRecipeKind.FIRE_TRANSMUTATION
                     && !(level.getBlockState(pos).getBlock() instanceof BaseFireBlock)) {
                 DURATION_START.remove(key);
@@ -204,7 +215,7 @@ public final class KeenRecipeRuntime {
                 DURATION_START.remove(key);
                 continue;
             }
-            if (match(recipe, candidates) == null) {
+            if (match(recipe, candidates, NO_EXCLUSIONS) == null) {
                 DURATION_START.remove(key);
                 continue;
             }
@@ -221,9 +232,10 @@ public final class KeenRecipeRuntime {
                 DURATION_START.remove(key);
             }
             Vec3 spawn = kind == KeenRecipeKind.FLUID_CRAFTING
-                    ? new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
+                    ? new Vec3(pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5)
                     : ticking.position();
-            craftRecipe(level, recipe, candidates, spawn, kind == KeenRecipeKind.FLUID_CRAFTING ? pos : null, null);
+            craftBatches(level, recipe, candidates, spawn, kind == KeenRecipeKind.FLUID_CRAFTING ? pos : null,
+                    null, null);
             candidates.removeIf(ItemEntity::isRemoved);
             if (ticking.isRemoved()) {
                 return;
@@ -231,15 +243,53 @@ public final class KeenRecipeRuntime {
         }
     }
 
-    private static boolean craftRecipe(ServerLevel level, KeenConversionRecipe recipe, List<ItemEntity> candidates,
-                                       Vec3 spawnPos, BlockPos fluidPos, PendingCraft pending) {
-        MatchPlan plan = match(recipe, candidates);
-        if (plan == null) {
-            return false;
+    private static void removeDurationKeys(ServerLevel level, BlockPos pos) {
+        if (DURATION_START.isEmpty()) {
+            return;
         }
+        ResourceKey<Level> dimension = level.dimension();
+        DURATION_START.keySet().removeIf(key -> key.dimension().equals(dimension) && key.pos().equals(pos));
+    }
+
+    /**
+     * Converts every possible batch of one recipe in the given candidate list. A failed roll that
+     * keeps inputs excludes those inputs for this pass and continues with the remaining batches.
+     */
+    private static void craftBatches(ServerLevel level, KeenConversionRecipe recipe, List<ItemEntity> candidates,
+                                     Vec3 spawnPos, BlockPos fluidPos, PendingCraft pending,
+                                     Set<ItemEntity> eventProtected) {
+        Set<ItemEntity> excluded = Collections.newSetFromMap(new IdentityHashMap<>());
+        int batches = 0;
+        while (batches++ < MAX_BATCHES) {
+            MatchPlan plan = match(recipe, candidates, excluded);
+            if (plan == null) {
+                return;
+            }
+            if (eventProtected != null) {
+                for (ItemEntity entity : plan.used().keySet()) {
+                    if (!entity.isRemoved()) {
+                        eventProtected.add(entity);
+                        KeenRecipeProtection.beginEvent(entity);
+                    }
+                }
+            }
+            boolean consumed = executeCraft(level, recipe, plan, spawnPos, fluidPos, pending);
+            candidates.removeIf(ItemEntity::isRemoved);
+            if (!consumed) {
+                excluded.addAll(plan.used().keySet());
+            }
+        }
+    }
+
+    /**
+     * @return true when the inputs of this batch were consumed (success, or failure with
+     *         {@code consume_on_failure}); false when the batch failed and its inputs were kept.
+     */
+    private static boolean executeCraft(ServerLevel level, KeenConversionRecipe recipe, MatchPlan plan,
+                                        Vec3 spawnPos, BlockPos fluidPos, PendingCraft pending) {
         boolean success = level.getRandom().nextDouble() < recipe.chance();
         if (!success && !recipe.consumeOnFailure()) {
-            return true;
+            return false;
         }
         for (Map.Entry<ItemEntity, Integer> entry : plan.used().entrySet()) {
             ItemEntity entity = entry.getKey();
@@ -252,7 +302,6 @@ public final class KeenRecipeRuntime {
                 entity.setItem(stack.copyWithCount(left));
             }
         }
-        candidates.removeIf(ItemEntity::isRemoved);
         if (!success) {
             return true;
         }
@@ -316,31 +365,40 @@ public final class KeenRecipeRuntime {
         }
     }
 
+    private static void endEventProtection(PendingCraft pending) {
+        for (ItemEntity entity : pending.protectedInputs) {
+            KeenRecipeProtection.endEvent(entity);
+        }
+    }
+
     private static void spawnItem(ServerLevel level, ItemStack stack, KeenOutputProtection protection, Vec3 pos) {
-        double x = pos.x + (level.getRandom().nextDouble() - 0.5) * 0.4;
+        double x = pos.x + (level.getRandom().nextDouble() - 0.5) * 0.5;
         double y = pos.y + 0.1;
-        double z = pos.z + (level.getRandom().nextDouble() - 0.5) * 0.4;
+        double z = pos.z + (level.getRandom().nextDouble() - 0.5) * 0.5;
         ItemEntity entity = new ItemEntity(level, x, y, z, stack);
-        entity.setDeltaMovement((level.getRandom().nextDouble() - 0.5) * 0.05, 0.15, (level.getRandom().nextDouble() - 0.5) * 0.05);
+        entity.setDeltaMovement((level.getRandom().nextDouble() - 0.5) * 0.22,
+                0.28 + level.getRandom().nextDouble() * 0.12,
+                (level.getRandom().nextDouble() - 0.5) * 0.22);
         entity.setDefaultPickUpDelay();
         level.addFreshEntity(entity);
         KeenRecipeProtection.activate(entity, protection);
     }
 
-    private static MatchPlan match(KeenConversionRecipe recipe, List<ItemEntity> candidates) {
-        Map<ItemEntity, Integer> used = new LinkedHashMap<>();
+    private static MatchPlan match(KeenConversionRecipe recipe, List<ItemEntity> candidates, Set<ItemEntity> excluded) {
+        Map<ItemEntity, Integer> used = new IdentityHashMap<>();
         for (KeenItemInput input : recipe.inputs()) {
             int need = input.count();
             for (ItemEntity entity : candidates) {
-                if (entity.isRemoved() || entity.getItem().isEmpty()) {
+                if (entity.isRemoved() || excluded.contains(entity) || entity.getItem().isEmpty()) {
                     continue;
                 }
-                int available = entity.getItem().getCount() - used.getOrDefault(entity, 0);
+                int already = used.getOrDefault(entity, 0);
+                int available = entity.getItem().getCount() - already;
                 if (available <= 0 || !input.ingredient().test(entity.getItem())) {
                     continue;
                 }
                 int take = Math.min(need, available);
-                used.merge(entity, take, Integer::sum);
+                used.put(entity, already + take);
                 need -= take;
                 if (need == 0) {
                     break;
@@ -353,10 +411,10 @@ public final class KeenRecipeRuntime {
         return new MatchPlan(used);
     }
 
-    private static List<ItemEntity> itemEntities(ServerLevel level, AABB box, java.util.function.Predicate<ItemEntity> filter) {
+    private static List<ItemEntity> itemEntities(ServerLevel level, AABB box, Predicate<ItemEntity> filter) {
         List<ItemEntity> result = new ArrayList<>();
-        for (Entity entity : level.getEntities((Entity) null, box, e -> e instanceof ItemEntity item
-                && (filter == null || filter.test(item)))) {
+        for (Entity entity : level.getEntities((Entity) null, box,
+                e -> e instanceof ItemEntity item && (filter == null || filter.test(item)))) {
             if (entity instanceof ItemEntity item && item.isAlive()) {
                 result.add(item);
             }

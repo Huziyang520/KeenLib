@@ -1,0 +1,8 @@
+{
+  "gui.keenlib.title": "KeenLib",
+  "modmenu.keenlib.backup": "Backup feedback",
+  "gui.keenlib.entry.notice": "Join notices",
+  "gui.keenlib.entry.notice.tip": "Show this mod's message when joining a world.",
+  "gui.keenlib.on": "On",
+  "gui.keenlib.off": "Off"
+}

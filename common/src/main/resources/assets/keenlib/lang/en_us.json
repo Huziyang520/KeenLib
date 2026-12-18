@@ -33,7 +33,11 @@
   "jei.keenlib.source_only": "Source fluid only",
   "jei.keenlib.any_fluid_state": "Flowing fluid allowed",
   "jei.keenlib.consume_fluid": "Fluid consumed: %s",
-  "jei.keenlib.consume_on_failure": "Inputs consumed on failure",
-  "jei.keenlib.keep_on_failure": "Inputs kept on failure",
+  "jei.keenlib.consume_on_failure": "Item inputs consumed on failure",
+  "jei.keenlib.keep_on_failure": "Item inputs kept on failure",
+  "jei.keenlib.inputs": "Inputs",
+  "jei.keenlib.outputs": "Outputs",
+  "jei.keenlib.input_hint": "All matching batches convert together",
+  "jei.keenlib.fluid_replaced": "The fluid block is replaced by the output",
   "jei.keenlib.recipe_id": "Recipe: %s"
 }

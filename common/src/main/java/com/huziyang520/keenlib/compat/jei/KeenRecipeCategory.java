@@ -34,7 +34,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * JEI category shared by the five KeenLib in-world conversion recipe types.
+ * JEI category shared by the five KeenLib in-world conversion recipe types. Each kind gets
+ * its own arrow texture; fluid inputs and outputs use JEI's fluid renderer so the actual
+ * fluid (water, lava, or a tag's fluids) is previewed in the slot.
  */
 public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<KeenConversionRecipe>> {
 
@@ -42,27 +44,34 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     private static final int MIN_HEIGHT = 64;
     private static final int COLUMNS = 3;
     private static final int SLOT = 18;
-    private static final int TOP = 6;
+    private static final int TOP = 14;
     private static final int INPUT_X = 6;
-    private static final int ARROW_X = 68;
+    private static final int ARROW_X = 66;
     private static final int OUTPUT_X = 104;
-    private static final int INFO_GAP = 4;
+    private static final int INFO_GAP = 6;
     private static final int LINE_HEIGHT = 10;
     private static final int BOTTOM_PADDING = 4;
+    private static final int HEADER_COLOR = 0xFF555555;
     private static final int INFO_COLOR = 0xFF404040;
+    private static final int SUCCESS_COLOR = 0xFF2E7D32;
+    private static final int PARTIAL_COLOR = 0xFFB26A00;
     private static final long FLUID_AMOUNT = 1000L;
+    private static final int FLUID_SIZE = 16;
 
     private final KeenRecipeKind kind;
     private final IGuiHelper guiHelper;
     private final IRecipeType<RecipeHolder<KeenConversionRecipe>> recipeType;
     private final IDrawable icon;
-    private int height = computeHeight(1);
+    private final IDrawable arrow;
+    private int height;
 
     KeenRecipeCategory(KeenRecipeKind kind, IGuiHelper guiHelper) {
         this.kind = kind;
         this.guiHelper = guiHelper;
         this.recipeType = createRecipeType(kind);
         this.icon = guiHelper.createDrawableItemLike(iconItem(kind));
+        this.arrow = guiHelper.createDrawable(arrowTexture(kind), 0, 0, 28, 16);
+        this.height = computeHeight(1, 4);
     }
 
     KeenRecipeKind kind() {
@@ -114,8 +123,10 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
             builder.addSlot(RecipeIngredientRole.INPUT, x, y)
                     .setStandardSlotBackground()
                     .addItemStacks(ingredientStacks(input))
-                    .addRichTooltipCallback((slotView, tooltip) ->
-                            tooltip.add(Component.translatable("jei.keenlib.input_count", input.count())));
+                    .addRichTooltipCallback((slotView, tooltip) -> {
+                        tooltip.add(Component.translatable("jei.keenlib.input_count", input.count()));
+                        tooltip.add(Component.translatable("jei.keenlib.input_hint"));
+                    });
         }
 
         int outputCell = 0;
@@ -135,15 +146,18 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     public void draw(RecipeHolder<KeenConversionRecipe> holder, IRecipeSlotsView recipeSlotsView,
                      GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
         KeenConversionRecipe recipe = holder.value();
-        IDrawable arrow = guiHelper.getRecipeArrow();
+        Font font = Minecraft.getInstance().font;
+        guiGraphics.text(font, Component.translatable("jei.keenlib.inputs"), INPUT_X, 3, HEADER_COLOR);
+        guiGraphics.text(font, Component.translatable("jei.keenlib.outputs"), OUTPUT_X, 3, HEADER_COLOR);
+
         int arrowY = TOP + Math.max(0, (contentRows(recipe) * SLOT - arrow.getHeight()) / 2);
         arrow.draw(guiGraphics, ARROW_X, arrowY);
 
-        Font font = Minecraft.getInstance().font;
         List<Component> lines = infoLines(recipe);
         int infoTop = height - BOTTOM_PADDING - lines.size() * LINE_HEIGHT;
         for (int i = 0; i < lines.size(); i++) {
-            guiGraphics.text(font, lines.get(i), INPUT_X, infoTop + i * LINE_HEIGHT, INFO_COLOR);
+            int color = i == 0 ? successColor(recipe.chance()) : INFO_COLOR;
+            guiGraphics.text(font, lines.get(i), INPUT_X, infoTop + i * LINE_HEIGHT, color);
         }
     }
 
@@ -162,19 +176,22 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     }
 
     /**
-     * Recomputes the category height from the recipes currently registered, keeping at least {@link #MIN_HEIGHT}.
+     * Recomputes the category height from the recipes currently registered, keeping at least
+     * {@link #MIN_HEIGHT} and enough room for the tallest info block.
      */
     void updateHeight(Collection<RecipeHolder<KeenConversionRecipe>> holders) {
         int maxRows = 1;
+        int maxLines = 1;
         for (RecipeHolder<KeenConversionRecipe> holder : holders) {
             maxRows = Math.max(maxRows, contentRows(holder.value()));
+            maxLines = Math.max(maxLines, infoLines(holder.value()).size());
         }
-        this.height = computeHeight(maxRows);
+        this.height = computeHeight(maxRows, maxLines);
     }
 
-    private int computeHeight(int contentRows) {
+    private int computeHeight(int contentRows, int infoLines) {
         return Math.max(MIN_HEIGHT,
-                TOP + contentRows * SLOT + INFO_GAP + infoLineCount(kind) * LINE_HEIGHT + BOTTOM_PADDING);
+                TOP + contentRows * SLOT + INFO_GAP + infoLines * LINE_HEIGHT + BOTTOM_PADDING);
     }
 
     private int contentRows(KeenConversionRecipe recipe) {
@@ -189,14 +206,19 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
         int y = TOP + (cell / COLUMNS) * SLOT;
         IRecipeSlotBuilder slot = builder.addSlot(RecipeIngredientRole.INPUT, x, y)
                 .setStandardSlotBackground()
-                .setFluidRenderer(FLUID_AMOUNT, false, SLOT, SLOT);
+                .setFluidRenderer(FLUID_AMOUNT, false, FLUID_SIZE, FLUID_SIZE);
         for (Fluid fluid : ingredient.matchingFluids()) {
-            slot.add(fluid, FLUID_AMOUNT);
+            slot.addFluidStack(fluid, FLUID_AMOUNT);
         }
         slot.addRichTooltipCallback((slotView, tooltip) -> {
             tooltip.add(Component.translatable("jei.keenlib.fluid_input"));
             tooltip.add(Component.translatable(recipe.sourceOnly()
                     ? "jei.keenlib.source_only" : "jei.keenlib.any_fluid_state"));
+            if (hasFluidOutput(recipe)) {
+                tooltip.add(Component.translatable("jei.keenlib.fluid_replaced"));
+            } else if (recipe.consumeFluid() > 0.0) {
+                tooltip.add(Component.translatable("jei.keenlib.consume_fluid", percent(recipe.consumeFluid())));
+            }
         });
     }
 
@@ -208,8 +230,8 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
         if (output.isItem()) {
             slot.addItemStacks(List.of(new ItemStack(output.item(), output.count())));
         } else {
-            slot.setFluidRenderer(FLUID_AMOUNT, false, SLOT, SLOT)
-                    .add(output.fluid(), FLUID_AMOUNT);
+            slot.setFluidRenderer(FLUID_AMOUNT, false, FLUID_SIZE, FLUID_SIZE)
+                    .addFluidStack(output.fluid(), FLUID_AMOUNT);
         }
         slot.addRichTooltipCallback((slotView, tooltip) -> {
             if (byproduct) {
@@ -227,7 +249,7 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     private static void addProtectionTooltip(ITooltipBuilder tooltip, KeenRecipeOutput output,
                                              KeenOutputProtection fallback) {
         KeenOutputProtection protection = output.protection() != null ? output.protection() : fallback;
-        if (protection == null || (protection.isNone() && output.protection() == null)) {
+        if (protection == null) {
             return;
         }
         tooltip.add(Component.translatable("jei.keenlib.protection", protectionName(protection)));
@@ -258,6 +280,9 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
                 lines.add(durationLine(recipe.duration()));
                 lines.add(Component.translatable(recipe.sourceOnly()
                         ? "jei.keenlib.source_only" : "jei.keenlib.any_fluid_state"));
+                if (!hasFluidOutput(recipe) && recipe.consumeFluid() > 0.0) {
+                    lines.add(Component.translatable("jei.keenlib.consume_fluid", percent(recipe.consumeFluid())));
+                }
             }
             case FIRE_TRANSMUTATION -> {
                 lines.add(Component.translatable("jei.keenlib.requires_fire"));
@@ -267,16 +292,10 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
             case EXPLOSION_TRANSMUTATION -> {
                 lines.add(Component.translatable("jei.keenlib.requires_explosion"));
                 lines.add(powerLine(recipe));
+                lines.add(Component.translatable("jei.keenlib.protection", protectionName(recipe.protection())));
             }
         }
         return lines;
-    }
-
-    private static int infoLineCount(KeenRecipeKind kind) {
-        return switch (kind) {
-            case FIRE_TRANSMUTATION -> 4;
-            default -> 3;
-        };
     }
 
     private static Component durationLine(int ticks) {
@@ -306,6 +325,10 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     private static boolean hasFluidOutput(KeenConversionRecipe recipe) {
         return recipe.outputs().stream().anyMatch(KeenRecipeOutput::isFluid)
                 || recipe.byproducts().stream().anyMatch(KeenRecipeOutput::isFluid);
+    }
+
+    private static int successColor(double chance) {
+        return chance >= 1.0 ? SUCCESS_COLOR : PARTIAL_COLOR;
     }
 
     private static String percent(double value) {
@@ -343,6 +366,17 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
             case FIRE_TRANSMUTATION -> Items.FLINT_AND_STEEL;
             case EXPLOSION_TRANSMUTATION -> Items.TNT;
         };
+    }
+
+    private static Identifier arrowTexture(KeenRecipeKind kind) {
+        String file = switch (kind) {
+            case ANVIL_SMASHING -> "arrow_anvil.png";
+            case LIGHTNING -> "arrow_lightning.png";
+            case FLUID_CRAFTING -> "arrow_fluid.png";
+            case FIRE_TRANSMUTATION -> "arrow_fire.png";
+            case EXPLOSION_TRANSMUTATION -> "arrow_explosion.png";
+        };
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/jei/" + file);
     }
 
     @SuppressWarnings("unchecked")

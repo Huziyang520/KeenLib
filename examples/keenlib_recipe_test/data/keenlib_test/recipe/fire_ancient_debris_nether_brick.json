@@ -8,4 +8,4 @@
   ],
   "chance": 1.0,
   "consume_on_failure": true,
-  "duration": 40}
+  "duration": 0}

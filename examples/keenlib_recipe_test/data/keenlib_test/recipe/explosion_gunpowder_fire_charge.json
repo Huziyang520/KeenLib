@@ -8,5 +8,5 @@
   ],
   "chance": 1.0,
   "consume_on_failure": true,
-  "protection": "none"
+  "protection": "until_picked_up"
 }

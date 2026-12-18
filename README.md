@@ -31,7 +31,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 |---|---|---|
 | **Mod Menu** (Fabric only) | A "Config" button in the Fabric mod list | On Fabric, no in-game entry to the config screen |
 | **Forge Config API Port** (Fabric only) | The native configuration screen and the config backend behind it | No config screen (options stay at their defaults) |
-| **JEI** (Fabric / NeoForge) | Five recipe categories showing inputs, outputs, chances and protection | Recipes still work; no recipe lookup screen |
+| **JEI** (Fabric / NeoForge) | Five recipe categories with custom arrows (lightning bolt, anvil, fluid, flame, blast), fluid previews, input/output counts, chances and protection tooltips | Recipes still work; no recipe lookup screen |
 
 Neither is declared as a dependency (`depends`); both are `compileOnly` at build time and checked at runtime.
 
@@ -107,10 +107,10 @@ All five share the same item conversion model:
 }
 ```
 
-- `inputs` is a non-empty list; each entry is a vanilla ingredient plus `count`. Inputs are matched by item kind and consumed from one or more item entities.
+- `inputs` is a non-empty list; each entry is a vanilla ingredient plus `count`. Inputs are matched by item kind and consumed from one or more item entities. All matching batches in range are converted in one event (or one block tick for fire/fluid), and outputs pop upward.
 - `outputs` and `byproducts` are rolled independently with their own `chance`. A fluid output (`{ "fluid": "minecraft:water", "chance": 1.0 }`) is valid only for `fluid_crafting` and replaces the single fluid block; at most one fluid output is allowed.
 - `chance` is the recipe success chance. On failure inputs are consumed when `consume_on_failure` is true (the default) and kept otherwise.
-- `protection` controls lightning and fire/lava immunity for outputs: `none`, `infinite`, `until_picked_up`, or `{"mode":"timed","ticks":N}`. A single output entry can override the recipe-level value. `infinite` marks the stack so it stays protected after being dropped again; `until_picked_up` only covers the current item entity.
+- `protection` controls lightning, fire/lava and explosion immunity for outputs: `none`, `infinite`, `until_picked_up`, or `{"mode":"timed","ticks":N}`. The default is `until_picked_up` for lightning, fire and explosion recipes, and `none` for anvil and fluid recipes. A single output entry can override the recipe-level value. `infinite` marks the stack so it stays protected after being dropped again; `until_picked_up` only covers the current item entity. Inputs involved in a lightning or explosion conversion are protected while the event resolves, so they are converted rather than destroyed.
 - Kind-specific fields: anvil `min_fall_distance` and `radius`; lightning `radius`; fluid `fluid`, `source_only`, `consume_fluid` and `duration`; fire `duration`; explosion `min_power` and `max_power`. `duration` is measured in ticks.
 
 `KeenRecipes.recipes(serverLevel, kind)` returns the loaded recipes for one kind, `KeenRecipes.type(kind)` / `serializer(kind)` expose the registered objects, and `KeenRecipes.matches(recipe, stacks)` checks item inputs. The bundled `examples/keenlib_recipe_test` datapack contains two test recipes per kind with commands.
@@ -123,7 +123,7 @@ All five share the same item conversion model:
 
 ### License
 
-Released under [CC0 1.0 Universal](https://github.com/Huziyang520/KeenLib/blob/26.X/LICENSE).
+Released under [CC0 1.0 Universal](https://github.com/Huziyang520/KeenLib/blob/master/LICENSE).
 
 ---
 
@@ -156,7 +156,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 |---|---|---|
 | **Mod Menu**（仅 Fabric） | Fabric 模组列表里的「配置」按钮 | Fabric 侧没有打开配置界面的入口 |
 | **Forge Config API Port**（仅 Fabric） | 原生配置界面与其配置后端 | 没有界面（选项保持默认值） |
-| **JEI**（Fabric / NeoForge） | 五个配方分类，展示输入、产物、几率与保护信息 | 配方仍可正常触发，只是没有配方查询界面 |
+| **JEI**（Fabric / NeoForge） | 五个配方分类，带专属箭头（闪电、铁砧、流体、火焰、爆炸）、流体预览、输入/产物数量、几率与保护提示 | 配方仍可正常触发，只是没有配方查询界面 |
 
 两者都不写进 `depends`：构建期 `compileOnly`，运行期检测。
 
@@ -232,10 +232,10 @@ KeenLib 提供五类数据包配方。把 JSON 放到 `data/<命名空间>/recip
 }
 ```
 
-- `inputs` 非空，每项为原版 Ingredient 加 `count`；按物品种类匹配，可从多个物品实体上扣除。
+- `inputs` 非空，每项为原版 Ingredient 加 `count`；按物品种类匹配，可从多个物品实体上扣除。一次事件（火焰/流体为一次方块 tick）会把范围内所有可匹配批次全部转化，产物会向上跳出。
 - `outputs` 与 `byproducts` 各自独立按 `chance` 判定。流体输出（`{ "fluid": "minecraft:water", "chance": 1.0 }`）仅用于 `fluid_crafting`，会把该格源流体替换为产物流体；每个配方最多一个流体输出。
 - `chance` 为配方成功率；失败时输入是否消耗由 `consume_on_failure` 决定（默认消耗）。
-- `protection` 控制产物对雷击与火焰/岩浆伤害的免疫：`none`、`infinite`、`until_picked_up` 或 `{"mode":"timed","ticks":N}`；单个输出项可覆盖配方级设置。`infinite` 会标记物品堆叠，重新掉落仍有效；`until_picked_up` 只保护当前物品实体。
+- `protection` 控制产物对雷击、火焰/岩浆与爆炸伤害的免疫：`none`、`infinite`、`until_picked_up` 或 `{"mode":"timed","ticks":N}`；雷霆、火焰、爆炸配方默认 `until_picked_up`，铁砧、流体默认 `none`；单个输出项可覆盖配方级设置。`infinite` 会标记物品堆叠，重新掉落仍有效；`until_picked_up` 只保护当前物品实体。雷霆/爆炸转化中涉及的原料在事件结算期间受保护，会被正常转化而不是炸毁/劈毁。
 - 各类型专属字段：铁砧 `min_fall_distance`、`radius`；雷霆 `radius`；流体 `fluid`、`source_only`、`consume_fluid`、`duration`；火焰 `duration`；爆炸 `min_power`、`max_power`。`duration` 单位为 tick。
 
 `KeenRecipes.recipes(serverLevel, kind)` 返回某类已加载配方，`KeenRecipes.type(kind)` / `serializer(kind)` 暴露注册对象，`KeenRecipes.matches(recipe, stacks)` 用于检查物品输入。随仓库提供的 `examples/keenlib_recipe_test` 数据包含每类两个测试配方与测试指令。
@@ -248,4 +248,4 @@ KeenLib 提供五类数据包配方。把 JSON 放到 `data/<命名空间>/recip
 
 ### 许可证
 
-本项目基于 [CC0 1.0 Universal](https://github.com/Huziyang520/KeenLib/blob/26.X/LICENSE) 发布。
+本项目基于 [CC0 1.0 Universal](https://github.com/Huziyang520/KeenLib/blob/master/LICENSE) 发布。

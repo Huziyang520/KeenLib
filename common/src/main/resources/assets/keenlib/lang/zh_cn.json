@@ -33,7 +33,11 @@
   "jei.keenlib.source_only": "仅源流体",
   "jei.keenlib.any_fluid_state": "允许流动流体",
   "jei.keenlib.consume_fluid": "流体消耗：%s",
-  "jei.keenlib.consume_on_failure": "失败时消耗输入",
-  "jei.keenlib.keep_on_failure": "失败时保留输入",
+  "jei.keenlib.consume_on_failure": "失败时消耗物品输入",
+  "jei.keenlib.keep_on_failure": "失败时保留物品输入",
+  "jei.keenlib.inputs": "输入",
+  "jei.keenlib.outputs": "产物",
+  "jei.keenlib.input_hint": "所有可匹配批次一次转化",
+  "jei.keenlib.fluid_replaced": "源流体方块会被产物替换",
   "jei.keenlib.recipe_id": "配方：%s"
 }

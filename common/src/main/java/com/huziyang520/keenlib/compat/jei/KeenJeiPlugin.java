@@ -10,26 +10,24 @@ import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.common.Internal;
+import mezz.jei.common.recipes.VanillaClientRecipeLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeMap;
 import net.minecraft.world.item.crafting.RecipeType;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 /**
  * JEI plugin exposing KeenLib's in-world conversion recipes under five categories.
+ *
+ * <p>JEI keeps its own client recipe map; the client registry access has no recipe registry,
+ * so recipes are read from JEI's synced map (with the vanilla loader as a fallback).
  */
 @JeiPlugin
 public final class KeenJeiPlugin implements IModPlugin {
@@ -57,11 +55,11 @@ public final class KeenJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) {
+        RecipeMap recipeMap = resolveRecipeMap(minecraft);
+        if (recipeMap.values().isEmpty()) {
+            Constants.LOG.warn("JEI: no synced client recipes are available yet; KeenLib categories stay empty");
             return;
         }
-        Registry<Recipe<?>> registry = minecraft.level.registryAccess().lookupOrThrow(Registries.RECIPE);
-        RecipeMap recipeMap = buildRecipeMap(registry);
         for (KeenRecipeCategory category : categories) {
             RecipeType<KeenConversionRecipe> type;
             try {
@@ -93,27 +91,25 @@ public final class KeenJeiPlugin implements IModPlugin {
         }
     }
 
-    /**
-     * 26.3+ builds the map from the synced recipe registry; 26.1-26.2 only accepted pre-wrapped holders.
-     */
-    private static RecipeMap buildRecipeMap(Registry<Recipe<?>> registry) {
+    private static RecipeMap resolveRecipeMap(Minecraft minecraft) {
         try {
-            Method create = RecipeMap.class.getMethod("create", HolderLookup.class);
-            return (RecipeMap) create.invoke(null, registry);
-        } catch (NoSuchMethodException ignored) {
-            // Fall through to the pre-26.3 overload.
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Unable to build the client recipe map", e);
+            RecipeMap synced = Internal.getClientSyncedRecipes();
+            if (synced != null && !synced.values().isEmpty()) {
+                return synced;
+            }
+        } catch (Throwable t) {
+            Constants.LOG.warn("JEI: could not read the synced client recipe map", t);
         }
-        List<RecipeHolder<?>> holders = new ArrayList<>();
-        for (Map.Entry<ResourceKey<Recipe<?>>, Recipe<?>> entry : registry.entrySet()) {
-            holders.add(new RecipeHolder<>(entry.getKey(), entry.getValue()));
+        if (minecraft.level != null) {
+            try {
+                RecipeMap fallback = VanillaClientRecipeLoader.getVanillaRecipes(minecraft.level.registryAccess());
+                if (fallback != null && !fallback.values().isEmpty()) {
+                    return fallback;
+                }
+            } catch (Throwable t) {
+                Constants.LOG.warn("JEI: could not load fallback vanilla recipes", t);
+            }
         }
-        try {
-            Method create = RecipeMap.class.getMethod("create", Iterable.class);
-            return (RecipeMap) create.invoke(null, holders);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Unable to build the client recipe map", e);
-        }
+        return RecipeMap.EMPTY;
     }
 }
