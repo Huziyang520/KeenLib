@@ -1,0 +1,17 @@
+{
+  "type": "keenlib:lightning",
+  "inputs": [
+    { "ingredient": "minecraft:copper_ingot", "count": 2 },
+    { "ingredient": "minecraft:redstone", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:amethyst_shard", "count": 2, "chance": 1.0 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:quartz", "count": 1, "chance": 0.5 }
+  ],
+  "chance": 0.75,
+  "consume_on_failure": true,
+  "protection": "until_picked_up",
+  "radius": 3.0
+}

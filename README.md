@@ -21,6 +21,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 | GUI helpers | `gui.AutoSaveScreen` / `gui.KeenScreenHelper` | Shared abstraction for "ESC saves and exits", reused by feature mods via Mixin |
 | Join notices | `notice.KeenNoticeApi` | A mod registers a chat message; KeenLib sends it locally when the player enters a world (`EVERY_JOIN` or `ONCE_PER_WORLD`) |
 | Content registration | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | Items, sound events, data component types and creative tabs registered the same way on Fabric and NeoForge |
+| In-world recipes | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | Datapack-driven anvil smashing, lightning, single-block fluid crafting, fire transmutation and explosion transmutation; item inputs/outputs support one-to-one, one-to-many, many-to-one and many-to-many, with success chance, byproducts, output chance and output protection |
 | Localization | `text.KeenText` | Translatable component factory with `fallback` text |
 | Logging | `Constants.LOG` | Single SLF4J logger entry |
 
@@ -30,6 +31,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 |---|---|---|
 | **Mod Menu** (Fabric only) | A "Config" button in the Fabric mod list | On Fabric, no in-game entry to the config screen |
 | **Forge Config API Port** (Fabric only) | The native configuration screen and the config backend behind it | No config screen (options stay at their defaults) |
+| **JEI** (Fabric / NeoForge) | Five recipe categories showing inputs, outputs, chances and protection | Recipes still work; no recipe lookup screen |
 
 Neither is declared as a dependency (`depends`); both are `compileOnly` at build time and checked at runtime.
 
@@ -39,7 +41,7 @@ Neither is declared as a dependency (`depends`); both are `compileOnly` at build
 |---|---|
 | Side | **Client & server** (may be installed client-side only) |
 | Dependencies | None |
-| Optional | Mod Menu (Fabric), Forge Config API Port (Fabric), Neo Configuration Screen Port (Forge) |
+| Optional | Mod Menu (Fabric), Forge Config API Port (Fabric), Neo Configuration Screen Port (Forge), JEI |
 
 ### Installation
 
@@ -73,6 +75,46 @@ KeenNoticeApi.register(
 
 Notices are sent **locally on the client**, so client-only mods can use them too. `ONCE_PER_WORLD` remembers each world save / server address in `config/keenlib/notices.json`.
 
+### For Developers — in-world recipes
+
+KeenLib adds five datapack recipe types. Put JSON files in `data/<namespace>/recipe/<name>.json` and set `"type"` to one of:
+
+| Type | Trigger |
+|---|---|
+| `keenlib:anvil_smashing` | A falling anvil lands on item entities |
+| `keenlib:lightning` | A lightning bolt strikes near item entities |
+| `keenlib:fluid_crafting` | Item entities are inside one source fluid block (optionally for a duration) |
+| `keenlib:fire_transmutation` | Item entities are inside a fire block (optionally for a duration) |
+| `keenlib:explosion_transmutation` | An explosion reaches item entities |
+
+All five share the same item conversion model:
+
+```json
+{
+  "type": "keenlib:lightning",
+  "inputs": [
+    { "ingredient": "minecraft:iron_ingot", "count": 2 }
+  ],
+  "outputs": [
+    { "item": "minecraft:gold_ingot", "count": 1, "chance": 0.75 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:iron_nugget", "count": 2, "chance": 0.5 }
+  ],
+  "chance": 0.9,
+  "consume_on_failure": true,
+  "protection": { "mode": "timed", "ticks": 200 }
+}
+```
+
+- `inputs` is a non-empty list; each entry is a vanilla ingredient plus `count`. Inputs are matched by item kind and consumed from one or more item entities.
+- `outputs` and `byproducts` are rolled independently with their own `chance`. A fluid output (`{ "fluid": "minecraft:water", "chance": 1.0 }`) is valid only for `fluid_crafting` and replaces the single fluid block; at most one fluid output is allowed.
+- `chance` is the recipe success chance. On failure inputs are consumed when `consume_on_failure` is true (the default) and kept otherwise.
+- `protection` controls lightning and fire/lava immunity for outputs: `none`, `infinite`, `until_picked_up`, or `{"mode":"timed","ticks":N}`. A single output entry can override the recipe-level value. `infinite` marks the stack so it stays protected after being dropped again; `until_picked_up` only covers the current item entity.
+- Kind-specific fields: anvil `min_fall_distance` and `radius`; lightning `radius`; fluid `fluid`, `source_only`, `consume_fluid` and `duration`; fire `duration`; explosion `min_power` and `max_power`. `duration` is measured in ticks.
+
+`KeenRecipes.recipes(serverLevel, kind)` returns the loaded recipes for one kind, `KeenRecipes.type(kind)` / `serializer(kind)` expose the registered objects, and `KeenRecipes.matches(recipe, stacks)` checks item inputs. The bundled `examples/keenlib_recipe_test` datapack contains two test recipes per kind with commands.
+
 ### Links
 
 - GitHub: <https://github.com/Huziyang520/KeenLib>
@@ -104,6 +146,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 | GUI 辅助 | `gui.AutoSaveScreen` / `gui.KeenScreenHelper` | 「ESC 即保存并退出」的统一抽象，供功能模组以 Mixin 复用 |
 | 进入世界提示 | `notice.KeenNoticeApi` | 注册一条聊天框提示，玩家进入世界时由客户端本地发送（`EVERY_JOIN` / `ONCE_PER_WORLD`） |
 | 内容注册 | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | 物品、声音事件、数据组件与创造模式标签页在 Fabric / NeoForge 上用同一套调用注册 |
+| 世界配方 | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | 数据包驱动的铁砧下砸、雷霆、单格流体内合成、火焰转化与爆炸转化；物品输入输出支持一对一、一对多、多对一、多对多，可配置成功率、副产物、产物几率与产物保护 |
 | 本地化 | `text.KeenText` | 可翻译组件创建，支持 `fallback` 兜底文案 |
 | 日志 | `Constants.LOG` | 统一 SLF4J 日志入口 |
 
@@ -113,6 +156,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 |---|---|---|
 | **Mod Menu**（仅 Fabric） | Fabric 模组列表里的「配置」按钮 | Fabric 侧没有打开配置界面的入口 |
 | **Forge Config API Port**（仅 Fabric） | 原生配置界面与其配置后端 | 没有界面（选项保持默认值） |
+| **JEI**（Fabric / NeoForge） | 五个配方分类，展示输入、产物、几率与保护信息 | 配方仍可正常触发，只是没有配方查询界面 |
 
 两者都不写进 `depends`：构建期 `compileOnly`，运行期检测。
 
@@ -122,7 +166,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 |---|---|
 | 运行环境 | **客户端与服务端**（允许仅客户端安装） |
 | 前置依赖 | 无 |
-| 可选联动 | Mod Menu（Fabric）、Forge Config API Port（Fabric）、Neo Configuration Screen Port（Forge） |
+| 可选联动 | Mod Menu（Fabric）、Forge Config API Port（Fabric）、Neo Configuration Screen Port（Forge）、JEI |
 
 ### 安装
 
@@ -155,6 +199,46 @@ KeenNoticeApi.register(
 ```
 
 提示由**客户端本地发送**，因此纯客户端模组也能使用；`ONCE_PER_WORLD` 会按世界（存档名 / 服务器地址）记录在 `config/keenlib/notices.json`。
+
+### 面向开发者 —— 世界配方
+
+KeenLib 提供五类数据包配方。把 JSON 放到 `data/<命名空间>/recipe/<名称>.json`，`"type"` 取以下之一：
+
+| 类型 | 触发方式 |
+|---|---|
+| `keenlib:anvil_smashing` | 下落的铁砧砸到物品实体 |
+| `keenlib:lightning` | 闪电劈中物品实体附近 |
+| `keenlib:fluid_crafting` | 物品实体位于单格源流体内（可配置等待时间） |
+| `keenlib:fire_transmutation` | 物品实体位于火焰方块内（可配置等待时间） |
+| `keenlib:explosion_transmutation` | 爆炸波及物品实体 |
+
+五类共用同一套物品转化模型：
+
+```json
+{
+  "type": "keenlib:lightning",
+  "inputs": [
+    { "ingredient": "minecraft:iron_ingot", "count": 2 }
+  ],
+  "outputs": [
+    { "item": "minecraft:gold_ingot", "count": 1, "chance": 0.75 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:iron_nugget", "count": 2, "chance": 0.5 }
+  ],
+  "chance": 0.9,
+  "consume_on_failure": true,
+  "protection": { "mode": "timed", "ticks": 200 }
+}
+```
+
+- `inputs` 非空，每项为原版 Ingredient 加 `count`；按物品种类匹配，可从多个物品实体上扣除。
+- `outputs` 与 `byproducts` 各自独立按 `chance` 判定。流体输出（`{ "fluid": "minecraft:water", "chance": 1.0 }`）仅用于 `fluid_crafting`，会把该格源流体替换为产物流体；每个配方最多一个流体输出。
+- `chance` 为配方成功率；失败时输入是否消耗由 `consume_on_failure` 决定（默认消耗）。
+- `protection` 控制产物对雷击与火焰/岩浆伤害的免疫：`none`、`infinite`、`until_picked_up` 或 `{"mode":"timed","ticks":N}`；单个输出项可覆盖配方级设置。`infinite` 会标记物品堆叠，重新掉落仍有效；`until_picked_up` 只保护当前物品实体。
+- 各类型专属字段：铁砧 `min_fall_distance`、`radius`；雷霆 `radius`；流体 `fluid`、`source_only`、`consume_fluid`、`duration`；火焰 `duration`；爆炸 `min_power`、`max_power`。`duration` 单位为 tick。
+
+`KeenRecipes.recipes(serverLevel, kind)` 返回某类已加载配方，`KeenRecipes.type(kind)` / `serializer(kind)` 暴露注册对象，`KeenRecipes.matches(recipe, stacks)` 用于检查物品输入。随仓库提供的 `examples/keenlib_recipe_test` 数据包含每类两个测试配方与测试指令。
 
 ### 链接
 

@@ -3,6 +3,7 @@ package com.huziyang520.keenlib.fabric.platform;
 import com.huziyang520.keenlib.platform.services.IRegistryHelper;
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
@@ -17,6 +18,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -69,6 +73,29 @@ public class FabricRegistryHelper implements IRegistryHelper {
                 .build();
         CreativeModeTab registered = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, id, tab);
         return BuiltInRegistries.CREATIVE_MODE_TAB.wrapAsHolder(registered);
+    }
+
+    @Override
+    public <T extends Recipe<?>> RecipeType<T> recipeType(String modId, String path) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        RecipeType<T> type = new RecipeType<T>() {
+            @Override
+            public String toString() {
+                return id.toString();
+            }
+        };
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id, type);
+        return type;
+    }
+
+    @Override
+    public <T extends Recipe<?>> RecipeSerializer<T> recipeSerializer(String modId, String path,
+                                                                        MapCodec<T> codec,
+                                                                        StreamCodec<RegistryFriendlyByteBuf, T> streamCodec) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        RecipeSerializer<T> serializer = new RecipeSerializer<>(codec, streamCodec);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id, serializer);
+        return serializer;
     }
 
     /**

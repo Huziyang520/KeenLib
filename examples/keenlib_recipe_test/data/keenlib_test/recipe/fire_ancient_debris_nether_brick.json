@@ -1,0 +1,11 @@
+{
+  "type": "keenlib:fire_transmutation",
+  "inputs": [
+    { "ingredient": "minecraft:ancient_debris", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:nether_brick", "count": 1, "chance": 1.0, "protection": { "mode": "timed", "ticks": 100 } }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "duration": 40}

@@ -1,0 +1,15 @@
+{
+  "type": "keenlib:fluid_crafting",
+  "fluid": "#minecraft:water",
+  "inputs": [
+    { "ingredient": "minecraft:magma_cream", "count": 1 }
+  ],
+  "outputs": [
+    { "fluid": "minecraft:lava", "chance": 1.0 }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "consume_fluid": false,
+  "source_only": true,
+  "duration": 0
+}

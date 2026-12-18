@@ -1,0 +1,17 @@
+{
+  "type": "keenlib:anvil_smashing",
+  "inputs": [
+    { "ingredient": "minecraft:iron_ingot", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:iron_nugget", "count": 3, "chance": 1.0 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:gravel", "count": 1, "chance": 0.25 }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "protection": "none",
+  "radius": 0.25,
+  "min_fall_distance": 2.0
+}

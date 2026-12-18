@@ -21,6 +21,9 @@
         "client": [
             "com.huziyang520.keenlib.fabric.KeenLibFabric"
         ],
+        "jei_mod_plugin": [
+            "com.huziyang520.keenlib.compat.jei.KeenJeiPlugin"
+        ],
         "modmenu": [
             "com.huziyang520.keenlib.fabric.ModMenuIntegration"
         ]

@@ -1,0 +1,12 @@
+{
+  "type": "keenlib:explosion_transmutation",
+  "inputs": [
+    { "ingredient": "minecraft:gunpowder", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:fire_charge", "count": 1, "chance": 1.0 }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "protection": "none"
+}

@@ -1,0 +1,17 @@
+{
+  "type": "keenlib:fire_transmutation",
+  "inputs": [
+    { "ingredient": "minecraft:egg", "count": 2 },
+    { "ingredient": "minecraft:wheat", "count": 2 }
+  ],
+  "outputs": [
+    { "item": "minecraft:cake", "count": 1, "chance": 1.0 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:bread", "count": 1, "chance": 0.5 }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "protection": "infinite",
+  "duration": 0
+}

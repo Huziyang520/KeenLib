@@ -3,6 +3,7 @@ package com.huziyang520.keenlib.neoforge;
 import com.huziyang520.keenlib.Constants;
 import com.huziyang520.keenlib.KeenLib;
 import com.huziyang520.keenlib.neoforge.platform.NeoForgeConfigSpecHelper;
+import com.huziyang520.keenlib.recipe.KeenRecipes;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -17,6 +18,7 @@ public class KeenLibNeoForge {
 
         Constants.LOG.debug("KeenNeoForge constructor");
         KeenLib.init();
+        KeenRecipes.bootstrap(eventBus);
         NeoForgeConfigSpecHelper.install(eventBus);
         if (dist.isClient()) {
             KeenLibNeoForgeClient.registerConfigScreen(container);

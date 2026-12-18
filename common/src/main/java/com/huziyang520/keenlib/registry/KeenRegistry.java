@@ -2,6 +2,7 @@ package com.huziyang520.keenlib.registry;
 
 import com.huziyang520.keenlib.platform.Services;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -12,6 +13,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -66,5 +70,20 @@ public final class KeenRegistry {
     public Holder<CreativeModeTab> tab(String path, Component title, Supplier<ItemStack> icon,
                                        KeenTabEntries entries) {
         return Services.REGISTRY.tab(modId, path, title, icon, entries);
+    }
+
+    /**
+     * Registers a custom recipe type; bind this registry to the mod event bus first on NeoForge.
+     */
+    public <T extends Recipe<?>> RecipeType<T> recipeType(String path) {
+        return Services.REGISTRY.recipeType(modId, path);
+    }
+
+    /**
+     * Registers a custom recipe serializer; bind this registry to the mod event bus first on NeoForge.
+     */
+    public <T extends Recipe<?>> RecipeSerializer<T> recipeSerializer(String path, MapCodec<T> codec,
+                                                                       StreamCodec<RegistryFriendlyByteBuf, T> streamCodec) {
+        return Services.REGISTRY.recipeSerializer(modId, path, codec, streamCodec);
     }
 }

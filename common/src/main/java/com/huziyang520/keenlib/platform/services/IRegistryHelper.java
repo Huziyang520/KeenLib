@@ -2,6 +2,7 @@ package com.huziyang520.keenlib.platform.services;
 
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -11,6 +12,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -34,4 +38,20 @@ public interface IRegistryHelper {
 
     Holder<CreativeModeTab> tab(String modId, String path, Component title, Supplier<ItemStack> icon,
                                 KeenTabEntries entries);
+
+    /**
+     * Registers a custom recipe type in the loader's recipe-type registry.
+     */
+    default <T extends Recipe<?>> RecipeType<T> recipeType(String modId, String path) {
+        throw new UnsupportedOperationException("Recipe types are not supported by this registry helper");
+    }
+
+    /**
+     * Registers a custom recipe serializer backed by a codec and a network stream codec.
+     */
+    default <T extends Recipe<?>> RecipeSerializer<T> recipeSerializer(String modId, String path,
+                                                                        MapCodec<T> codec,
+                                                                        StreamCodec<RegistryFriendlyByteBuf, T> streamCodec) {
+        throw new UnsupportedOperationException("Recipe serializers are not supported by this registry helper");
+    }
 }

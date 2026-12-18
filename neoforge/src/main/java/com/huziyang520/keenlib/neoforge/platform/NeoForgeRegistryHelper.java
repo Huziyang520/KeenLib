@@ -3,6 +3,7 @@ package com.huziyang520.keenlib.neoforge.platform;
 import com.huziyang520.keenlib.platform.services.IRegistryHelper;
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -13,6 +14,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -37,11 +41,15 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
         DeferredRegister<SoundEvent> sounds = DeferredRegister.create(Registries.SOUND_EVENT, modId);
         DeferredRegister.DataComponents components = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, modId);
         DeferredRegister<CreativeModeTab> tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, modId);
+        DeferredRegister<RecipeType<?>> recipeTypes = DeferredRegister.create(Registries.RECIPE_TYPE, modId);
+        DeferredRegister<RecipeSerializer<?>> recipeSerializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, modId);
         items.register(bus);
         sounds.register(bus);
         components.register(bus);
         tabs.register(bus);
-        registers.put(modId, new ModRegisters(items, sounds, components, tabs));
+        recipeTypes.register(bus);
+        recipeSerializers.register(bus);
+        registers.put(modId, new ModRegisters(items, sounds, components, tabs, recipeTypes, recipeSerializers));
     }
 
     @Override
@@ -72,6 +80,27 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
                 .build());
     }
 
+    @Override
+    public <T extends Recipe<?>> RecipeType<T> recipeType(String modId, String path) {
+        RecipeType<T> type = new RecipeType<T>() {
+            @Override
+            public String toString() {
+                return modId + ":" + path;
+            }
+        };
+        registers(modId).recipeTypes.register(path, () -> type);
+        return type;
+    }
+
+    @Override
+    public <T extends Recipe<?>> RecipeSerializer<T> recipeSerializer(String modId, String path,
+                                                                        MapCodec<T> codec,
+                                                                        StreamCodec<RegistryFriendlyByteBuf, T> streamCodec) {
+        RecipeSerializer<T> serializer = new RecipeSerializer<>(codec, streamCodec);
+        registers(modId).recipeSerializers.register(path, () -> serializer);
+        return serializer;
+    }
+
     private ModRegisters registers(String modId) {
         ModRegisters found = registers.get(modId);
         if (found == null) {
@@ -87,6 +116,8 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
 
     private record ModRegisters(DeferredRegister.Items items, DeferredRegister<SoundEvent> sounds,
                                 DeferredRegister.DataComponents components,
-                                DeferredRegister<CreativeModeTab> tabs) {
+                                DeferredRegister<CreativeModeTab> tabs,
+                                DeferredRegister<RecipeType<?>> recipeTypes,
+                                DeferredRegister<RecipeSerializer<?>> recipeSerializers) {
     }
 }

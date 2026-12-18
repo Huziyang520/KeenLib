@@ -1,0 +1,15 @@
+{
+  "type": "keenlib:lightning",
+  "inputs": [
+    { "ingredient": "minecraft:gold_ingot", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:glowstone_dust", "count": 2, "chance": 1.0, "protection": { "mode": "timed", "ticks": 200 } }
+  ],
+  "byproducts": [
+    { "item": "minecraft:gold_nugget", "count": 1, "chance": 0.5, "protection": "infinite" }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "radius": 3.0
+}

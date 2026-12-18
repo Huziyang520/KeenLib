@@ -25,6 +25,10 @@ tasks.named('compileJava') { dependsOn copyTargetJava }
 sourceSets.main.resources.setSrcDirs([rootProject.file('../../common/src/main/resources'),
                                       rootProject.file('../../neoforge/src/main/resources')])
 
+dependencies {
+    compileOnly(files(rootProject.file('../../libs/jei/jei-neoforge-26.4.jar')))
+}
+
 neoForge {
     version = neoforge_version
     def at = rootProject.file('../../common/src/main/resources/META-INF/accesstransformer.cfg')

@@ -1,0 +1,13 @@
+{
+  "type": "keenlib:anvil_smashing",
+  "inputs": [
+    { "ingredient": "minecraft:emerald", "count": 2 }
+  ],
+  "outputs": [
+    { "item": "minecraft:diamond", "count": 1, "chance": 1.0 }
+  ],
+  "chance": 0.5,
+  "consume_on_failure": false,
+  "protection": { "mode": "none" },
+  "radius": 0.5
+}

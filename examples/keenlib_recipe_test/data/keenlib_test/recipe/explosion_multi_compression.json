@@ -1,0 +1,18 @@
+{
+  "type": "keenlib:explosion_transmutation",
+  "inputs": [
+    { "ingredient": "minecraft:cobblestone", "count": 2 },
+    { "ingredient": "minecraft:coal", "count": 1 }
+  ],
+  "outputs": [
+    { "item": "minecraft:stone", "count": 2, "chance": 1.0 }
+  ],
+  "byproducts": [
+    { "item": "minecraft:flint", "count": 1, "chance": 0.5 }
+  ],
+  "chance": 1.0,
+  "consume_on_failure": true,
+  "protection": "none",
+  "min_power": 4.0,
+  "max_power": 4.0
+}
