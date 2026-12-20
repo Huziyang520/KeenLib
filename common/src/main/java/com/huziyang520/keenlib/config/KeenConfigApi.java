@@ -3,11 +3,13 @@ package com.huziyang520.keenlib.config;
 import net.minecraft.network.chat.Component;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public final class KeenConfigApi {
 
-    private static final Map<String, KeenBusinessConfig> BUSINESS = new LinkedHashMap<>();
+    // Mods may register business configs from parallel modloading-worker threads.
+    private static final Map<String, KeenBusinessConfig> BUSINESS = new ConcurrentHashMap<>();
 
     private KeenConfigApi() {
     }
