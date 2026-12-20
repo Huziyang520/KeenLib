@@ -1,5 +1,6 @@
 package com.huziyang520.keenlib.platform.services;
 
+import com.huziyang520.keenlib.registry.ItemFactory;
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -8,7 +9,10 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,6 +34,19 @@ public interface IRegistryHelper {
     void bind(String modId, Object eventBus);
 
     <T extends Item> Holder<Item> item(String modId, String path, Function<Item.Properties, T> factory);
+
+    default Holder<Item> item(String modId, String path, ItemFactory factory) {
+        return item(modId, path, (Function<Item.Properties, Item>) factory::create);
+    }
+
+    default <T extends Entity> Supplier<EntityType<T>> entity(String modId, String path,
+                                                               Supplier<EntityType.Builder<T>> builder) {
+        throw new UnsupportedOperationException("Entity registration is not supported by this registry helper");
+    }
+
+    default void addToTab(String modId, ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {
+        throw new UnsupportedOperationException("Creative tab modification is not supported by this registry helper");
+    }
 
     Holder<SoundEvent> sound(String modId, String path);
 

@@ -117,6 +117,22 @@ public final class KeenAggregateScreen extends ConfigurationScreen.Configuration
                 typed.set(value);
                 business.file().save();
             });
+        } else if (entry.kind() == KeenConfigEntry.Kind.STRING_LIST) {
+            KeenConfigEntry<List<String>> typed = (KeenConfigEntry<List<String>>) entry;
+            EditBox box = new EditBox(this.font, 0, 0, 150, 20, Component.empty());
+            box.setValue(String.join(", ", typed.get()));
+            box.setResponder(text -> {
+                List<String> values = new ArrayList<>();
+                for (String part : text.split(",")) {
+                    String trimmed = part.trim();
+                    if (!trimmed.isEmpty()) {
+                        values.add(trimmed);
+                    }
+                }
+                typed.set(values);
+                business.file().save();
+            });
+            widget = box;
         } else {
             KeenConfigEntry<Object> typed = (KeenConfigEntry<Object>) entry;
             EditBox box = new EditBox(this.font, 0, 0, 150, 20, Component.empty());

@@ -1,6 +1,7 @@
 package com.huziyang520.keenlib.neoforge.platform;
 
 import com.huziyang520.keenlib.platform.services.IRegistryHelper;
+import com.huziyang520.keenlib.registry.KeenRegistry;
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -10,7 +11,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -18,9 +22,12 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -31,6 +38,7 @@ import java.util.function.Supplier;
 public class NeoForgeRegistryHelper implements IRegistryHelper {
 
     private final Map<String, ModRegisters> registers = new HashMap<>();
+    private final Map<String, Map<ResourceKey<CreativeModeTab>, List<Supplier<Item>>>> tabItems = new HashMap<>();
 
     @Override
     public void bind(String modId, Object eventBus) {
@@ -38,23 +46,49 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
             throw new IllegalArgumentException("NeoForge requires the mod event bus when binding " + modId);
         }
         DeferredRegister.Items items = DeferredRegister.createItems(modId);
+        DeferredRegister<EntityType<?>> entities = DeferredRegister.create(Registries.ENTITY_TYPE, modId);
         DeferredRegister<SoundEvent> sounds = DeferredRegister.create(Registries.SOUND_EVENT, modId);
         DeferredRegister.DataComponents components = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, modId);
         DeferredRegister<CreativeModeTab> tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, modId);
         DeferredRegister<RecipeType<?>> recipeTypes = DeferredRegister.create(Registries.RECIPE_TYPE, modId);
         DeferredRegister<RecipeSerializer<?>> recipeSerializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, modId);
         items.register(bus);
+        entities.register(bus);
         sounds.register(bus);
         components.register(bus);
         tabs.register(bus);
         recipeTypes.register(bus);
         recipeSerializers.register(bus);
-        registers.put(modId, new ModRegisters(items, sounds, components, tabs, recipeTypes, recipeSerializers));
+        Map<ResourceKey<CreativeModeTab>, List<Supplier<Item>>> perModTabs = new HashMap<>();
+        tabItems.put(modId, perModTabs);
+        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
+            for (Supplier<Item> item : perModTabs.getOrDefault(event.getTabKey(), List.of())) {
+                event.accept(item.get());
+            }
+        });
+        registers.put(modId, new ModRegisters(items, entities, sounds, components, tabs, recipeTypes, recipeSerializers));
     }
 
     @Override
     public <T extends Item> Holder<Item> item(String modId, String path, Function<Item.Properties, T> factory) {
         return registers(modId).items.registerItem(path, factory);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends Entity> Supplier<EntityType<T>> entity(String modId, String path,
+                                                               Supplier<EntityType.Builder<T>> builder) {
+        var holder = registers(modId).entities.register(path,
+                () -> builder.get().build(ResourceKey.create(Registries.ENTITY_TYPE,
+                        KeenRegistry.of(modId).id(path))));
+        return () -> (EntityType<T>) holder.get();
+    }
+
+    @Override
+    public void addToTab(String modId, ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {
+        tabItems.computeIfAbsent(modId, ignored -> new HashMap<>())
+                .computeIfAbsent(tab, ignored -> new ArrayList<>())
+                .add(item);
     }
 
     @Override
@@ -114,7 +148,8 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
         return (Holder<DataComponentType<T>>) (Holder<?>) holder;
     }
 
-    private record ModRegisters(DeferredRegister.Items items, DeferredRegister<SoundEvent> sounds,
+    private record ModRegisters(DeferredRegister.Items items, DeferredRegister<EntityType<?>> entities,
+                                DeferredRegister<SoundEvent> sounds,
                                 DeferredRegister.DataComponents components,
                                 DeferredRegister<CreativeModeTab> tabs,
                                 DeferredRegister<RecipeType<?>> recipeTypes,

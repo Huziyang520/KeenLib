@@ -14,7 +14,9 @@ import fuzs.forgeconfigapiport.fabric.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -115,8 +117,15 @@ final class FcapConfigBridge {
                     entry.min(), entry.max()));
             case DOUBLE -> values.put(key, builder.defineInRange(key, ((Double) entry.defaultValue()).doubleValue(),
                     entry.minDecimal(), entry.maxDecimal()));
-            default -> values.put(key, builder.define(key, (String) entry.defaultValue()));
+            case STRING -> values.put(key, builder.define(key, (String) entry.defaultValue()));
+            case STRING_LIST -> values.put(key, builder.defineListAllowEmpty(key,
+                    stringList(entry.defaultValue()), () -> "", element -> element instanceof String));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> stringList(Object value) {
+        return (List<String>) value;
     }
 
     private static final class Binding implements SpecBinding {
@@ -160,6 +169,21 @@ final class FcapConfigBridge {
         public String getString(String key, String fallback) {
             Object value = loaded() ? get(key) : null;
             return value instanceof String text ? text : fallback;
+        }
+
+        @Override
+        public List<String> getStringList(String key, List<String> fallback) {
+            Object value = loaded() ? get(key) : null;
+            if (value instanceof List<?> list) {
+                List<String> strings = new ArrayList<>();
+                for (Object element : list) {
+                    if (element instanceof String text) {
+                        strings.add(text);
+                    }
+                }
+                return strings;
+            }
+            return fallback;
         }
 
         private Object get(String key) {

@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class KeenConfig {
@@ -94,6 +96,25 @@ public final class KeenConfig {
         return element != null && element.isJsonPrimitive() ? element.getAsString() : fallback;
     }
 
+    public List<String> getStringList(String key, List<String> fallback) {
+
+        SpecBinding binding = KeenConfigBindings.get(modId);
+        if (binding != null && binding.has(key)) {
+            return binding.getStringList(key, fallback);
+        }
+        JsonElement element = root.get(key);
+        if (element != null && element.isJsonArray()) {
+            List<String> values = new ArrayList<>();
+            for (JsonElement item : element.getAsJsonArray()) {
+                if (item.isJsonPrimitive()) {
+                    values.add(item.getAsString());
+                }
+            }
+            return values;
+        }
+        return fallback;
+    }
+
     public void set(String key, boolean value) {
         SpecBinding binding = KeenConfigBindings.get(modId);
         if (binding != null && binding.has(key)) {
@@ -119,6 +140,20 @@ public final class KeenConfig {
             return;
         }
         root.addProperty(key, value);
+    }
+
+    public void set(String key, List<String> value) {
+        List<String> copy = List.copyOf(value);
+        SpecBinding binding = KeenConfigBindings.get(modId);
+        if (binding != null && binding.has(key)) {
+            binding.set(key, copy);
+            return;
+        }
+        var array = new com.google.gson.JsonArray();
+        for (String text : copy) {
+            array.add(text);
+        }
+        root.add(key, array);
     }
 
     public boolean has(String key) {

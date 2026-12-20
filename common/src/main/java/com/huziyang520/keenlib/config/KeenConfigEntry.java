@@ -12,7 +12,8 @@ public final class KeenConfigEntry<T> {
         BOOLEAN,
         INT,
         DOUBLE,
-        STRING
+        STRING,
+        STRING_LIST
     }
 
     private final Kind kind;
@@ -67,6 +68,14 @@ public final class KeenConfigEntry<T> {
     static KeenConfigEntry<String> string(String key, Component label, String def, List<Component> tooltip,
                                           Supplier<String> getter, Consumer<String> setter) {
         return new KeenConfigEntry<>(Kind.STRING, key, label, tooltip, def, getter, setter, 0, 0, 0, 0);
+    }
+
+    static KeenConfigEntry<List<String>> stringList(String key, Component label, List<String> def,
+                                                    List<Component> tooltip,
+                                                    Supplier<List<String>> getter,
+                                                    Consumer<List<String>> setter) {
+        return new KeenConfigEntry<>(Kind.STRING_LIST, key, label, tooltip, List.copyOf(def), getter, setter,
+                0, 0, 0, 0);
     }
 
     public Kind kind() {
@@ -146,6 +155,12 @@ public final class KeenConfigEntry<T> {
             case INT -> file.set(key, (Integer) defaultValue);
             case DOUBLE -> file.set(key, (Double) defaultValue);
             case STRING -> file.set(key, (String) defaultValue);
+            case STRING_LIST -> file.set(key, stringListValue(defaultValue));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> stringListValue(Object value) {
+        return (List<String>) value;
     }
 }

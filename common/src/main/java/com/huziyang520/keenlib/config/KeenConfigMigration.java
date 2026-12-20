@@ -27,11 +27,17 @@ public final class KeenConfigMigration {
                 case INT -> binding.set(key, json.getInt(key, (Integer) entry.defaultValue()));
                 case DOUBLE -> binding.set(key, json.getDouble(key, (Double) entry.defaultValue()));
                 case STRING -> binding.set(key, json.getString(key, (String) entry.defaultValue()));
+                case STRING_LIST -> binding.set(key, json.getStringList(key, stringList(entry.defaultValue())));
             }
             moved++;
         }
         if (moved > 0 && binding.save()) {
             Constants.LOG.info("Migrated {} value(s) from the legacy JSON config into the config spec", moved);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> stringList(Object value) {
+        return (List<String>) value;
     }
 }

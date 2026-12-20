@@ -9,7 +9,10 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -54,8 +57,20 @@ public final class KeenRegistry {
         return Services.REGISTRY.item(modId, path, factory);
     }
 
+    public Holder<Item> item(String path, ItemFactory factory) {
+        return Services.REGISTRY.item(modId, path, factory);
+    }
+
     public Holder<Item> item(String path) {
         return item(path, Item::new);
+    }
+
+    public <T extends Entity> Supplier<EntityType<T>> entity(String path, Supplier<EntityType.Builder<T>> builder) {
+        return Services.REGISTRY.entity(modId, path, builder);
+    }
+
+    public void addToTab(ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {
+        Services.REGISTRY.addToTab(modId, tab, item);
     }
 
     public Holder<SoundEvent> sound(String path) {

@@ -138,6 +138,15 @@ public final class KeenBusinessConfig {
         return this;
     }
 
+    public KeenBusinessConfig stringList(String key, List<String> defaultValue, Component label,
+                                         Component... tooltip) {
+        List<String> defaults = List.copyOf(defaultValue);
+        add(KeenConfigEntry.stringList(key, label, defaults, List.of(tooltip),
+                () -> file.getStringList(key, defaults),
+                value -> write(key, value)));
+        return this;
+    }
+
     private void write(String key, Object value) {
         if (value instanceof Boolean bool) {
             file.set(key, bool);
@@ -145,6 +154,14 @@ public final class KeenBusinessConfig {
             file.set(key, number);
         } else if (value instanceof String text) {
             file.set(key, text);
+        } else if (value instanceof List<?> list) {
+            List<String> strings = new ArrayList<>();
+            for (Object element : list) {
+                if (element instanceof String text) {
+                    strings.add(text);
+                }
+            }
+            file.set(key, strings);
         }
         file.save();
     }

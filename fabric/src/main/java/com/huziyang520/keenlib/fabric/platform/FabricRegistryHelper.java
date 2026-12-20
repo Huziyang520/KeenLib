@@ -1,5 +1,6 @@
 package com.huziyang520.keenlib.fabric.platform;
 
+import com.huziyang520.keenlib.Constants;
 import com.huziyang520.keenlib.platform.services.IRegistryHelper;
 import com.huziyang520.keenlib.registry.KeenTabEntries;
 import com.mojang.serialization.Codec;
@@ -15,6 +16,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,6 +44,29 @@ public class FabricRegistryHelper implements IRegistryHelper {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id);
         Item item = Registry.register(BuiltInRegistries.ITEM, key, factory.apply(new Item.Properties().setId(key)));
         return BuiltInRegistries.ITEM.wrapAsHolder(item);
+    }
+
+    @Override
+    public <T extends Entity> Supplier<EntityType<T>> entity(String modId, String path,
+                                                               Supplier<EntityType.Builder<T>> builder) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        EntityType<T> type = builder.get().build(ResourceKey.create(Registries.ENTITY_TYPE, id));
+        Registry.register(BuiltInRegistries.ENTITY_TYPE, id, type);
+        return () -> type;
+    }
+
+    @Override
+    public void addToTab(String modId, ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {
+        try {
+            Class<?> events = Class.forName("net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents");
+            Object event = events.getMethod("modifyOutputEvent", ResourceKey.class).invoke(null, tab);
+            java.util.function.Consumer<Object> listener = output -> ((CreativeModeTab.Output) output).accept(item.get());
+            java.lang.reflect.Method register = event.getClass().getMethod("register", java.util.function.Consumer.class);
+            register.setAccessible(true);
+            register.invoke(event, listener);
+        } catch (Throwable throwable) {
+            Constants.LOG.error("Creative tab modification of {} failed", modId, throwable);
+        }
     }
 
     @Override
