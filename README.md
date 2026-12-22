@@ -22,6 +22,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 | Join notices | `notice.KeenNoticeApi` | A mod registers a chat message; KeenLib sends it locally when the player enters a world (`EVERY_JOIN` or `ONCE_PER_WORLD`) |
 | Content registration | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | Items, sound events, data component types and creative tabs registered the same way on Fabric and NeoForge |
 | In-world recipes | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | Datapack-driven anvil smashing, lightning, single-block fluid crafting, fire transmutation and explosion transmutation; item inputs/outputs support one-to-one, one-to-many, many-to-one and many-to-many, with success chance, byproducts, output chance and output protection |
+| Accessory wearables | `accessory.KeenAccessories` / `accessory.AccessorySlot` | Optional Curios / Trinkets Updated bridge: adds the Trinkets equipment component and registers a head renderer that reuses vanilla's head-layer placement |
 | Localization | `text.KeenText` | Translatable component factory with `fallback` text |
 | Logging | `Constants.LOG` | Single SLF4J logger entry |
 
@@ -32,8 +33,10 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 | **Mod Menu** (Fabric only) | A "Config" button in the Fabric mod list | On Fabric, no in-game entry to the config screen |
 | **Forge Config API Port** (Fabric only) | The native configuration screen and the config backend behind it | No config screen (options stay at their defaults) |
 | **JEI** (Fabric / NeoForge) | Five recipe categories with custom arrows (lightning bolt, anvil, fluid, flame, blast), fluid previews, input/output counts, chances and protection tooltips | Recipes still work; no recipe lookup screen |
+| **Curios** (NeoForge) | Lets items declared as head wearables be equipped in the Curios `head` slot and drawn on the player's head | Wearables stay limited to vanilla equipment slots |
+| **Trinkets Updated** (Fabric / NeoForge) | Lets items declared as head wearables carry the Trinkets equipment component for `head/hat` and be drawn on the player's head | Wearables stay limited to vanilla equipment slots |
 
-Neither is declared as a dependency (`depends`); both are `compileOnly` at build time and checked at runtime.
+None of these is declared as a dependency (`depends`); each is checked at runtime and ignored when absent.
 
 ### Compatibility
 
@@ -41,7 +44,7 @@ Neither is declared as a dependency (`depends`); both are `compileOnly` at build
 |---|---|
 | Side | **Client & server** (may be installed client-side only) |
 | Dependencies | None |
-| Optional | Mod Menu (Fabric), Forge Config API Port (Fabric), Neo Configuration Screen Port (Forge), JEI |
+| Optional | Mod Menu (Fabric), Forge Config API Port (Fabric), Neo Configuration Screen Port (Forge), JEI, Curios (NeoForge), Trinkets Updated (Fabric / NeoForge) |
 
 ### Installation
 
@@ -74,6 +77,23 @@ KeenNoticeApi.register(
 ```
 
 Notices are sent **locally on the client**, so client-only mods can use them too. `ONCE_PER_WORLD` remembers each world save / server address in `config/keenlib/notices.json`.
+
+### For Developers — accessory wearables
+
+`KeenAccessories` bridges a wearable item into accessory slots when the matching mod is installed. Neither mod is required; without them the calls simply do nothing and the item keeps working in its vanilla slot.
+
+```java
+// While building item properties (before registration)
+KeenAccessories.wearable(properties.stacksTo(1), AccessorySlot.HEAD);
+
+// In the loader's client entry point, after the item is registered
+KeenAccessories.registerHeadRenderer(FESTIVE_HAT.value());
+```
+
+- `wearable` adds the Trinkets Updated equipment component for the slot (the mod is detected at runtime, so no compile dependency is needed).
+- `registerHeadRenderer` registers a head renderer with Curios and Trinkets Updated when present. It reuses the vanilla head-layer transform, so the accessory slot places the model exactly like the helmet slot.
+- `AccessorySlot.HEAD` maps to Curios `head` and Trinkets Updated `head/hat`.
+- Data packs stay owned by the mod: add the item to `data/curios/tags/item/head.json`, grant the slot with `data/<namespace>/curios/entities/<name>.json` (`"entities": ["minecraft:player"], "slots": ["head"]`) and `data/trinkets/entities/<name>.json` (`"entities": ["player"], "slots": ["head/hat"]`).
 
 ### For Developers — in-world recipes
 
@@ -149,6 +169,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 | 进入世界提示 | `notice.KeenNoticeApi` | 注册一条聊天框提示，玩家进入世界时由客户端本地发送（`EVERY_JOIN` / `ONCE_PER_WORLD`） |
 | 内容注册 | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | 物品、声音事件、数据组件与创造模式标签页在 Fabric / NeoForge 上用同一套调用注册 |
 | 世界配方 | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | 数据包驱动的铁砧下砸、雷霆、单格流体内合成、火焰转化与爆炸转化；物品输入输出支持一对一、一对多、多对一、多对多，可配置成功率、副产物、产物几率与产物保护 |
+| 饰品槽位兼容 | `accessory.KeenAccessories` / `accessory.AccessorySlot` | 可选的 Curios / Trinkets Updated 桥接：添加 Trinkets 装备组件，并注册沿用原版头部层级定位的头部渲染器 |
 | 本地化 | `text.KeenText` | 可翻译组件创建，支持 `fallback` 兜底文案 |
 | 日志 | `Constants.LOG` | 统一 SLF4J 日志入口 |
 
@@ -159,8 +180,10 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 | **Mod Menu**（仅 Fabric） | Fabric 模组列表里的「配置」按钮 | Fabric 侧没有打开配置界面的入口 |
 | **Forge Config API Port**（仅 Fabric） | 原生配置界面与其配置后端 | 没有界面（选项保持默认值） |
 | **JEI**（Fabric / NeoForge） | 五个配方分类，带专属箭头（闪电、铁砧、流体、火焰、爆炸）、流体预览、输入/产物数量、几率与保护提示 | 配方仍可正常触发，只是没有配方查询界面 |
+| **Curios**（NeoForge） | 声明为头部饰品的物品可放入 Curios `head` 槽，并绘制在玩家头上 | 仍只能在原版装备槽佩戴 |
+| **Trinkets Updated**（Fabric / NeoForge） | 声明为头部饰品的物品带 `head/hat` 的 Trinkets 装备组件，并绘制在玩家头上 | 仍只能在原版装备槽佩戴 |
 
-两者都不写进 `depends`：构建期 `compileOnly`，运行期检测。
+这些都不写进 `depends`：运行期检测，未安装时自动跳过。
 
 ### 兼容性
 
@@ -168,7 +191,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 |---|---|
 | 运行环境 | **客户端与服务端**（允许仅客户端安装） |
 | 前置依赖 | 无 |
-| 可选联动 | Mod Menu（Fabric）、Forge Config API Port（Fabric）、Neo Configuration Screen Port（Forge）、JEI |
+| 可选联动 | Mod Menu（Fabric）、Forge Config API Port（Fabric）、Neo Configuration Screen Port（Forge）、JEI、Curios（NeoForge）、Trinkets Updated（Fabric / NeoForge） |
 
 ### 安装
 
@@ -201,6 +224,23 @@ KeenNoticeApi.register(
 ```
 
 提示由**客户端本地发送**，因此纯客户端模组也能使用；`ONCE_PER_WORLD` 会按世界（存档名 / 服务器地址）记录在 `config/keenlib/notices.json`。
+
+### 面向开发者 —— 饰品槽位兼容
+
+`KeenAccessories` 在装有对应联动模组时把可穿戴物品接入饰品槽；两个模组都不是依赖，未安装时这些调用直接跳过，物品在原版槽位照常工作。
+
+```java
+// 构造物品属性时（注册之前）
+KeenAccessories.wearable(properties.stacksTo(1), AccessorySlot.HEAD);
+
+// 加载器的客户端入口里，物品注册之后
+KeenAccessories.registerHeadRenderer(FESTIVE_HAT.value());
+```
+
+- `wearable` 为该槽位添加 Trinkets Updated 的装备组件（运行期检测模组，无需编译依赖）。
+- `registerHeadRenderer` 在对应模组存在时向 Curios 与 Trinkets Updated 注册头部渲染器；它沿用原版头部层级的变换链，因此饰品槽与头盔槽的模型定位一致。
+- `AccessorySlot.HEAD` 对应 Curios 的 `head` 与 Trinkets Updated 的 `head/hat`。
+- 数据包仍由业务模组自己提供：把物品加入 `data/curios/tags/item/head.json`，并用 `data/<命名空间>/curios/entities/<名称>.json`（`"entities": ["minecraft:player"], "slots": ["head"]`）与 `data/trinkets/entities/<名称>.json`（`"entities": ["player"], "slots": ["head/hat"]`）把槽位授予玩家。
 
 ### 面向开发者 —— 世界配方
 
