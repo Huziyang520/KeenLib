@@ -23,6 +23,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 | Content registration | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | Items, sound events, data component types and creative tabs registered the same way on Fabric and NeoForge |
 | In-world recipes | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | Datapack-driven anvil smashing, lightning, single-block fluid crafting, fire transmutation and explosion transmutation; item inputs/outputs support one-to-one, one-to-many, many-to-one and many-to-many, with success chance, byproducts, output chance and output protection |
 | Accessory wearables | `accessory.KeenAccessories` / `accessory.AccessorySlot` | Optional Curios / Trinkets Updated bridge: adds the Trinkets equipment component and registers a head renderer that reuses vanilla's head-layer placement |
+| Mob equipment | `mob.KeenMobEquipment` | Gives matching mobs (for example humanoid monsters) equipment once when they spawn; the chance is read at spawn time |
 | Localization | `text.KeenText` | Translatable component factory with `fallback` text |
 | Logging | `Constants.LOG` | Single SLF4J logger entry |
 
@@ -90,10 +91,24 @@ KeenAccessories.wearable(properties.stacksTo(1), AccessorySlot.HEAD);
 KeenAccessories.registerHeadRenderer(FESTIVE_HAT.value());
 ```
 
-- `wearable` adds the Trinkets Updated equipment component for the slot (the mod is detected at runtime, so no compile dependency is needed).
-- `registerHeadRenderer` registers a head renderer with Curios and Trinkets Updated when present. It reuses the vanilla head-layer transform, so the accessory slot places the model exactly like the helmet slot.
+- `wearable` adds the Trinkets Updated equipment component for the slot (the mod is detected at runtime, so no compile dependency is needed). It also hides Trinkets Updated's "equippable in slot" tooltip line for the item.
+- `registerHeadRenderer` registers a head renderer with Curios and Trinkets Updated when present. It reuses the vanilla head-layer transform, so the accessory slot places the model exactly like the helmet slot. On Curios it also registers the item as a curio whose slot tooltip adds no extra line.
 - `AccessorySlot.HEAD` maps to Curios `head` and Trinkets Updated `head/hat`.
 - Data packs stay owned by the mod: add the item to `data/curios/tags/item/head.json`, grant the slot with `data/<namespace>/curios/entities/<name>.json` (`"entities": ["minecraft:player"], "slots": ["head"]`) and `data/trinkets/entities/<name>.json` (`"entities": ["player"], "slots": ["head/hat"]`).
+
+### For Developers — mob equipment
+
+`KeenMobEquipment` gives mobs equipment right after they spawn, without re-applying it when chunks reload or the mob joins from disk.
+
+```java
+KeenMobEquipment.register(
+        KeenMobEquipment::isHumanoidMonster,          // which mobs
+        EquipmentSlot.HEAD,                           // which slot
+        () -> new ItemStack(HAT.value()),             // what to give
+        () -> 0.05);                                  // chance 0..1, read at spawn time
+```
+
+`isHumanoidMonster` matches vanilla zombies, skeletons, illagers, piglins and witches. Rules only fill an empty slot, so options added by other mods or by the vanilla spawn logic are kept.
 
 ### For Developers — in-world recipes
 
@@ -170,6 +185,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 | 内容注册 | `registry.KeenRegistry` / `platform.services.IRegistryHelper` | 物品、声音事件、数据组件与创造模式标签页在 Fabric / NeoForge 上用同一套调用注册 |
 | 世界配方 | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | 数据包驱动的铁砧下砸、雷霆、单格流体内合成、火焰转化与爆炸转化；物品输入输出支持一对一、一对多、多对一、多对多，可配置成功率、副产物、产物几率与产物保护 |
 | 饰品槽位兼容 | `accessory.KeenAccessories` / `accessory.AccessorySlot` | 可选的 Curios / Trinkets Updated 桥接：添加 Trinkets 装备组件，并注册沿用原版头部层级定位的头部渲染器 |
+| 怪物装备 | `mob.KeenMobEquipment` | 让匹配的怪物（例如人形怪物）在生成时获得一次装备，概率在生成时读取 |
 | 本地化 | `text.KeenText` | 可翻译组件创建，支持 `fallback` 兜底文案 |
 | 日志 | `Constants.LOG` | 统一 SLF4J 日志入口 |
 
@@ -237,10 +253,24 @@ KeenAccessories.wearable(properties.stacksTo(1), AccessorySlot.HEAD);
 KeenAccessories.registerHeadRenderer(FESTIVE_HAT.value());
 ```
 
-- `wearable` 为该槽位添加 Trinkets Updated 的装备组件（运行期检测模组，无需编译依赖）。
-- `registerHeadRenderer` 在对应模组存在时向 Curios 与 Trinkets Updated 注册头部渲染器；它沿用原版头部层级的变换链，因此饰品槽与头盔槽的模型定位一致。
+- `wearable` 为该槽位添加 Trinkets Updated 的装备组件（运行期检测模组，无需编译依赖），同时隐藏该物品在 Trinkets Updated 里的「可装备于饰品槽」提示行。
+- `registerHeadRenderer` 在对应模组存在时向 Curios 与 Trinkets Updated 注册头部渲染器；它沿用原版头部层级的变换链，因此饰品槽与头盔槽的模型定位一致。在 Curios 上还会把物品登记为 curio，其槽位提示不额外加行。
 - `AccessorySlot.HEAD` 对应 Curios 的 `head` 与 Trinkets Updated 的 `head/hat`。
 - 数据包仍由业务模组自己提供：把物品加入 `data/curios/tags/item/head.json`，并用 `data/<命名空间>/curios/entities/<名称>.json`（`"entities": ["minecraft:player"], "slots": ["head"]`）与 `data/trinkets/entities/<名称>.json`（`"entities": ["player"], "slots": ["head/hat"]`）把槽位授予玩家。
+
+### 面向开发者 —— 怪物装备
+
+`KeenMobEquipment` 在怪物刚生成后给它装备物品；区块重载或从存档读入的怪物不会被重复处理。
+
+```java
+KeenMobEquipment.register(
+        KeenMobEquipment::isHumanoidMonster,          // 哪些怪物
+        EquipmentSlot.HEAD,                           // 哪个槽位
+        () -> new ItemStack(HAT.value()),             // 给什么
+        () -> 0.05);                                  // 0..1 的概率，生成时读取
+```
+
+`isHumanoidMonster` 匹配原版的僵尸、骷髅、灾厄村民、猪灵与女巫。规则只会填入空槽位，不会覆盖原版生成逻辑或其他模组已放好的装备。
 
 ### 面向开发者 —— 世界配方
 

@@ -2,12 +2,16 @@ package com.huziyang520.keenlib.neoforge;
 
 import com.huziyang520.keenlib.Constants;
 import com.huziyang520.keenlib.KeenLib;
+import com.huziyang520.keenlib.mob.KeenMobEquipment;
 import com.huziyang520.keenlib.neoforge.platform.NeoForgeConfigSpecHelper;
 import com.huziyang520.keenlib.recipe.KeenRecipes;
+import net.minecraft.world.entity.Mob;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
 @Mod(Constants.MOD_ID)
 public class KeenLibNeoForge {
@@ -20,6 +24,11 @@ public class KeenLibNeoForge {
         KeenLib.init();
         KeenRecipes.bootstrap(eventBus);
         NeoForgeConfigSpecHelper.install(eventBus);
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, event -> {
+            if (event.getEntity() instanceof Mob mob) {
+                KeenMobEquipment.applyOnJoin(mob);
+            }
+        });
         if (dist.isClient()) {
             KeenLibNeoForgeClient.registerConfigScreen(container);
         }

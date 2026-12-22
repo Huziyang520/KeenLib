@@ -18,6 +18,8 @@ import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.InvocationHandler;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -94,6 +96,22 @@ final class AccessoryRenderers {
                 (proxy, method, args) -> "get".equals(method.getName())
                         ? renderer : fallback(proxy, method, args));
         rendererType.getMethod("register", Item.class, Supplier.class).invoke(null, item, supplier);
+
+        // Curios adds a "Slot: <name>" line to every item that fits a slot. Registering a curio item
+        // whose getSlotsTooltip returns nothing replaces that default line with no line.
+        Class<?> curioItemType = Class.forName(CURIOS + "type.capability.ICurioItem");
+        Object curioItem = Proxy.newProxyInstance(curioItemType.getClassLoader(), new Class<?>[]{curioItemType},
+                (proxy, method, args) -> {
+                    if ("getSlotsTooltip".equals(method.getName()) && args != null && args.length == 3) {
+                        return List.of();
+                    }
+                    if (method.isDefault()) {
+                        return InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    return fallback(proxy, method, args);
+                });
+        Class<?> api = Class.forName(CURIOS + "CuriosApi");
+        api.getMethod("registerCurio", Item.class, curioItemType).invoke(null, item, curioItem);
     }
 
     /** Reads the slot id through the public interface, so non-public implementation classes are fine. */
