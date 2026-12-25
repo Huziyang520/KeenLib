@@ -24,6 +24,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 | In-world recipes | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | Datapack-driven anvil smashing, lightning, single-block fluid crafting, fire transmutation and explosion transmutation; item inputs/outputs support one-to-one, one-to-many, many-to-one and many-to-many, with success chance, byproducts, output chance and output protection |
 | Accessory wearables | `accessory.KeenAccessories` / `accessory.AccessorySlot` | Optional Curios / Trinkets Updated bridge: adds the Trinkets equipment component and registers a head renderer that reuses vanilla's head-layer placement |
 | Mob equipment | `mob.KeenMobEquipment` | Gives matching mobs (for example humanoid monsters) equipment once when they spawn; the chance is read at spawn time |
+| Mob headwear | `headwear.KeenHeadwear` / `headwear.HeadwearTuning` | Draws any item worn in a living entity's head slot on that entity, including mobs whose renderer has no vanilla `CustomHeadLayer`; placement is fitted to the model's head geometry, with an optional per-entity-type tuning override |
 | Localization | `text.KeenText` | Translatable component factory with `fallback` text |
 | Logging | `Constants.LOG` | Single SLF4J logger entry |
 
@@ -110,6 +111,18 @@ KeenMobEquipment.register(
 
 `isHumanoidMonster` matches vanilla zombies, skeletons, illagers, piglins and witches. Rules only fill an empty slot, so options added by other mods or by the vanilla spawn logic are kept.
 
+### For Developers — mob headwear
+
+`KeenHeadwear` makes any item worn in a living entity's `HEAD` slot visible on that entity, without registering a renderer per mob. Renderers that already add vanilla's `CustomHeadLayer` keep the vanilla placement; every other living renderer gets the item fitted to its model: models implementing `HeadedModel` reuse the vanilla transform chain, other models use the bounding box of their `head` part, and models without one (slimes, squids, ghasts) fall back to the entity's bounding box. No call is needed for the common case.
+
+```java
+// Optional: nudge one entity type on top of the automatic fit.
+// Offsets are in blocks in the head's local frame (x right, y up, z front); scale multiplies the
+// fitted size; yaw is in degrees.
+KeenHeadwear.register(EntityType.COW, new HeadwearTuning(0.0F, 0.0F, 0.0F, 1.0F, 0.0F));
+KeenHeadwear.clear(EntityType.COW);
+```
+
 ### For Developers — in-world recipes
 
 KeenLib adds five datapack recipe types. Put JSON files in `data/<namespace>/recipe/<name>.json` and set `"type"` to one of:
@@ -186,6 +199,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 | 世界配方 | `recipe.KeenRecipes` / `recipe.KeenConversionRecipe` | 数据包驱动的铁砧下砸、雷霆、单格流体内合成、火焰转化与爆炸转化；物品输入输出支持一对一、一对多、多对一、多对多，可配置成功率、副产物、产物几率与产物保护 |
 | 饰品槽位兼容 | `accessory.KeenAccessories` / `accessory.AccessorySlot` | 可选的 Curios / Trinkets Updated 桥接：添加 Trinkets 装备组件，并注册沿用原版头部层级定位的头部渲染器 |
 | 怪物装备 | `mob.KeenMobEquipment` | 让匹配的怪物（例如人形怪物）在生成时获得一次装备，概率在生成时读取 |
+| 生物头饰 | `headwear.KeenHeadwear` / `headwear.HeadwearTuning` | 让任意生物头部槽位里的物品显示在该生物头上，包括渲染器没有原版 `CustomHeadLayer` 的生物；位置按模型头部几何自动拟合，可按实体类型单独微调 |
 | 本地化 | `text.KeenText` | 可翻译组件创建，支持 `fallback` 兜底文案 |
 | 日志 | `Constants.LOG` | 统一 SLF4J 日志入口 |
 
@@ -271,6 +285,17 @@ KeenMobEquipment.register(
 ```
 
 `isHumanoidMonster` 匹配原版的僵尸、骷髅、灾厄村民、猪灵与女巫。规则只会填入空槽位，不会覆盖原版生成逻辑或其他模组已放好的装备。
+
+### 面向开发者 —— 生物头饰
+
+`KeenHeadwear` 让任意生物头部槽位里的物品显示在该生物头上，无需逐个生物注册渲染器。已经带原版 `CustomHeadLayer` 的渲染器保持原版定位；其余生物渲染器按模型自动拟合：实现 `HeadedModel` 的模型沿用原版变换链，其余模型按 `head` 部件的包围盒拟合，没有 `head` 部件的模型（史莱姆、鱿鱼、恶魂等）回退到实体包围盒。常见情况无需任何调用。
+
+```java
+// 可选：在自动拟合基础上单独微调某个实体类型。
+// 偏移以格为单位，位于头部局部坐标系（x 向右、y 向上、z 向前）；scale 为拟合尺寸的倍数；yaw 为角度。
+KeenHeadwear.register(EntityType.COW, new HeadwearTuning(0.0F, 0.0F, 0.0F, 1.0F, 0.0F));
+KeenHeadwear.clear(EntityType.COW);
+```
 
 ### 面向开发者 —— 世界配方
 
