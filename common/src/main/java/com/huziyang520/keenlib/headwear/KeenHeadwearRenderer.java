@@ -31,7 +31,7 @@ public final class KeenHeadwearRenderer {
     /** How far the item anchor sits below the top of the anchor box, relative to its scale. */
     private static final float ANCHOR_DROP = 0.4F;
     private static final float MODEL_UNIT = 1.0F / 16.0F;
-    private static final float MIN_CUBE_SHARE = 0.1F;
+    private static final float MIN_CUBE_SHARE = 0.5F;
     private static final float WRAPPED_MARGIN = 0.2F;
     private static final float ITEM_WIDTH_FALLBACK = 1.0F;
 
@@ -55,15 +55,17 @@ public final class KeenHeadwearRenderer {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private static void submitModel(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
                                     PoseStack poseStack, SubmitNodeCollector collector) {
+        ((EntityModel<LivingEntityRenderState>) model).setupAnim(state);
         ModelPart root = model.root();
         Map<String, ModelPart> parts = collectParts(root);
         Anchor anchor = resolveAnchor(model, root, parts, tuning);
         if (anchor == null || anchor.width <= 1.0E-4F) {
             return;
         }
-        float scale = anchor.width * HAT_WIDTH * tuning.scale() / itemWidth(state);
+        float scale = anchor.width * HAT_WIDTH * tuning.scale();
         if (!(scale > 1.0E-4F)) {
             return;
         }
