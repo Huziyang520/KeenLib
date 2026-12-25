@@ -31,7 +31,7 @@ public final class KeenHeadwearRenderer {
 
     private static final float HAT_WIDTH = 1.28F;
     /** How far the item anchor sits below the top of the anchor box, relative to its scale. */
-    private static final float ANCHOR_DROP = 0.35F;
+    private static final float ANCHOR_DROP = 0.42F;
     private static final float MODEL_UNIT = 1.0F / 16.0F;
     private static final float MIN_CUBE_SHARE = 0.5F;
     private static final float CROWN_SHARE = 0.10F;
