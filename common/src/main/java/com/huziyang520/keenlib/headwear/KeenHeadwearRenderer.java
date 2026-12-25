@@ -23,17 +23,29 @@ import java.util.Set;
 
 /**
  * Client-only headwear layer. Fits the item to the main cubes of the model's head part, following the
- * full part hierarchy and pose, and falls back to the model's largest cube for headless models.
+ * full part hierarchy and pose, and falls back to the entity box for headless models.
  */
 public final class KeenHeadwearRenderer {
 
     private static final float HAT_WIDTH = 1.25F;
     /** How far the item anchor sits below the top of the anchor box, relative to its scale. */
-    private static final float ANCHOR_DROP = 0.4F;
+    private static final float ANCHOR_DROP = 0.35F;
     private static final float MODEL_UNIT = 1.0F / 16.0F;
     private static final float MIN_CUBE_SHARE = 0.5F;
+    private static final float CROWN_SHARE = 0.15F;
     private static final float WRAPPED_MARGIN = 0.2F;
-    private static final float ITEM_WIDTH_FALLBACK = 1.0F;
+    private static final float HEADLESS_WIDTH_FACTOR = 0.6F;
+
+    private static final ClassValue<Boolean> CUSTOM_HEAD_TRANSFORM = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("translateToHead", PoseStack.class).getDeclaringClass() != HeadedModel.class;
+            } catch (NoSuchMethodException e) {
+                return false;
+            }
+        }
+    };
 
     private KeenHeadwearRenderer() {
     }
@@ -55,14 +67,45 @@ public final class KeenHeadwearRenderer {
         }
     }
 
+    /** Fallback for renderers outside the vanilla living renderer pipeline, placed from the entity box. */
+    public static void submitGeneric(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        if (state.headItem.isEmpty() || state.entityType == null) {
+            return;
+        }
+        HeadwearTuning tuning = KeenHeadwear.tuning(state.entityType);
+        float width = Math.min(state.boundingBoxWidth, state.boundingBoxHeight) * HEADLESS_WIDTH_FACTOR;
+        float scale = width * HAT_WIDTH * tuning.scale();
+        if (!(scale > 1.0E-4F)) {
+            return;
+        }
+        poseStack.pushPose();
+        try {
+            poseStack.rotateDegrees(Axis.YP, 180.0F - state.bodyRot + tuning.yaw());
+            poseStack.translate(tuning.offsetX(), state.boundingBoxHeight - 0.25F * scale + tuning.offsetY(), tuning.offsetZ());
+            poseStack.scale(scale, scale, scale);
+            state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static void submitModel(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
                                     PoseStack poseStack, SubmitNodeCollector collector) {
         ((EntityModel<LivingEntityRenderState>) model).setupAnim(state);
+        if (model instanceof HeadedModel headed && CUSTOM_HEAD_TRANSFORM.get(model.getClass())) {
+            if (submitVanillaHeaded(model, headed, tuning, state, poseStack, collector)) {
+                return;
+            }
+        }
         ModelPart root = model.root();
         Map<String, ModelPart> parts = collectParts(root);
         Anchor anchor = resolveAnchor(model, root, parts, tuning);
-        if (anchor == null || anchor.width <= 1.0E-4F) {
+        if (anchor == null) {
+            submitBoxFallback(model, state, tuning, poseStack, collector);
+            return;
+        }
+        if (anchor.width <= 1.0E-4F) {
             return;
         }
         float scale = anchor.width * HAT_WIDTH * tuning.scale();
@@ -82,15 +125,48 @@ public final class KeenHeadwearRenderer {
         state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
-    private static float itemWidth(LivingEntityRenderState state) {
-        try {
-            AABB box = state.headItem.getModelBoundingBox();
-            if (box != null && box.getXsize() > 0.01F) {
-                return (float) box.getXsize();
-            }
-        } catch (Throwable ignored) {
+    /** Uses the model's own {@code translateToHead} chain when it overrides the vanilla transform. */
+    private static boolean submitVanillaHeaded(EntityModel<?> model, HeadedModel headed, HeadwearTuning tuning,
+                                               LivingEntityRenderState state, PoseStack poseStack,
+                                               SubmitNodeCollector collector) {
+        if (headed.getHead() == null) {
+            return false;
         }
-        return ITEM_WIDTH_FALLBACK;
+        float scale = headed.getCustomHeadLayerScale() * tuning.scale();
+        if (!(scale > 1.0E-4F)) {
+            return true;
+        }
+        poseStack.pushPose();
+        try {
+            model.root().translateAndRotate(poseStack);
+            headed.translateToHead(poseStack);
+            poseStack.translate(tuning.offsetX(), tuning.offsetY(), tuning.offsetZ());
+            poseStack.scale(scale, scale, scale);
+            poseStack.translate(0.0F, -0.25F, 0.0F);
+            poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
+            poseStack.scale(0.625F, -0.625F, -0.625F);
+            state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        } finally {
+            poseStack.popPose();
+        }
+        return true;
+    }
+
+    /** Places the item on the entity box when the model exposes no usable head part. */
+    private static void submitBoxFallback(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
+                                          PoseStack poseStack, SubmitNodeCollector collector) {
+        float width = Math.min(state.boundingBoxWidth, state.boundingBoxHeight) * HEADLESS_WIDTH_FACTOR;
+        float scale = width * HAT_WIDTH * tuning.scale();
+        if (!(scale > 1.0E-4F)) {
+            return;
+        }
+        float topY = 1.5F - state.boundingBoxHeight;
+        float anchorY = topY + ANCHOR_DROP * scale + tuning.offsetY();
+        model.root().translateAndRotate(poseStack);
+        poseStack.translate(tuning.offsetX(), anchorY, tuning.offsetZ());
+        poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
+        poseStack.scale(scale, -scale, -scale);
+        state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
     private record Anchor(List<ModelPart> chain, AABB box, float width) {
@@ -137,13 +213,6 @@ public final class KeenHeadwearRenderer {
                 if (path != null && box != null) {
                     return makeAnchor(path, parts, box);
                 }
-            }
-        }
-        ModelCube largest = largestCube(modelCubes(root, parts));
-        if (largest != null) {
-            AABB box = measure(parts.get(largest.path));
-            if (box != null) {
-                return makeAnchor(largest.path, parts, box);
             }
         }
         return null;
@@ -397,6 +466,20 @@ public final class KeenHeadwearRenderer {
         ModelCube main = largestCube(cubes);
         if (main == null) {
             return null;
+        }
+        // A substantial cube stacked above the main one is the real crown (camel ridge, stacked caps).
+        ModelCube crown = null;
+        float crownFloor = main.volume * CROWN_SHARE;
+        for (ModelCube cube : cubes) {
+            if (cube == main || cube.volume < crownFloor || cube.box.minY >= main.box.minY) {
+                continue;
+            }
+            if (crown == null || cube.box.minY < crown.box.minY) {
+                crown = cube;
+            }
+        }
+        if (crown != null) {
+            return crown.box;
         }
         float max = main.volume;
         double minX = Double.MAX_VALUE;
