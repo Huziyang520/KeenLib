@@ -159,14 +159,19 @@ public final class KeenHeadwearRenderer {
         float centerX = (float) ((anchor.box.minX + anchor.box.maxX) * 0.5);
         float centerZ = (float) ((anchor.box.minZ + anchor.box.maxZ) * 0.5);
         float anchorY = (float) anchor.box.minY + ANCHOR_DROP * scale + tuning.offsetY();
-        root.translateAndRotate(poseStack);
-        for (ModelPart part : anchor.chain) {
-            part.translateAndRotate(poseStack);
+        poseStack.pushPose();
+        try {
+            root.translateAndRotate(poseStack);
+            for (ModelPart part : anchor.chain) {
+                part.translateAndRotate(poseStack);
+            }
+            poseStack.translate(centerX + tuning.offsetX(), anchorY, centerZ + tuning.offsetZ());
+            poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
+            poseStack.scale(scale, -scale, -scale);
+            headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        } finally {
+            poseStack.popPose();
         }
-        poseStack.translate(centerX + tuning.offsetX(), anchorY, centerZ + tuning.offsetZ());
-        poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
-        poseStack.scale(scale, -scale, -scale);
-        headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
     /** Uses the model's own {@code translateToHead} chain when it overrides the vanilla transform. */
