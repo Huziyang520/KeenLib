@@ -16,10 +16,12 @@
     "MixinLootTable",
     "MixinMobFinalizeSpawn",
     "MixinRecipeManager",
-    "MixinServerExplosion"
+    "MixinServerExplosion",
+    "MixinVillagerBreed"
   ],
   "client": [
     "MixinCustomHeadLayer",
+    "MixinEnderDragonRenderer",
     "MixinEntityRenderDispatcher",
     "MixinLivingEntityRenderer",
     "MixinMinecraft",

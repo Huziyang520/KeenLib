@@ -5,10 +5,13 @@ import com.mojang.math.Axis;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HeadedModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.monster.wither.WitherBossModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.AgeableMobRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
@@ -37,6 +40,7 @@ public final class KeenHeadwearRenderer {
     private static final float CROWN_SHARE = 0.10F;
     private static final float WRAPPED_MARGIN = 0.2F;
     private static final float HEADLESS_WIDTH_FACTOR = 0.6F;
+    private static final List<String> WITHER_HEAD_PARTS = List.of("center_head", "right_head", "left_head");
 
     private static final ClassValue<Boolean> CUSTOM_HEAD_TRANSFORM = new ClassValue<>() {
         @Override
@@ -63,7 +67,21 @@ public final class KeenHeadwearRenderer {
         }
         poseStack.pushPose();
         try {
-            submitModel(model, state, KeenHeadwear.tuning(state.entityType), poseStack, collector);
+            submitModel(model, state, KeenHeadwear.tuning(state.entityType), state.headItem, poseStack, collector);
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
+    /** Draws headwear for a custom renderer after it has applied its own model transforms. */
+    public static void submitDetached(EntityModel<?> model, EntityRenderState state, ItemStackRenderState headItem,
+                                      PoseStack poseStack, SubmitNodeCollector collector) {
+        if (model == null || state == null || state.entityType == null || headItem == null || headItem.isEmpty()) {
+            return;
+        }
+        poseStack.pushPose();
+        try {
+            submitModel(model, state, KeenHeadwear.tuning(state.entityType), headItem, poseStack, collector);
         } finally {
             poseStack.popPose();
         }
@@ -108,21 +126,29 @@ public final class KeenHeadwearRenderer {
     }
 
     @SuppressWarnings("unchecked")
-    private static void submitModel(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
-                                    PoseStack poseStack, SubmitNodeCollector collector) {
-        ((EntityModel<LivingEntityRenderState>) model).setupAnim(state);
+    private static void submitModel(EntityModel<?> model, EntityRenderState state, HeadwearTuning tuning,
+                                    ItemStackRenderState headItem, PoseStack poseStack, SubmitNodeCollector collector) {
+        ((EntityModel<EntityRenderState>) model).setupAnim(state);
         if (model instanceof HeadedModel headed && CUSTOM_HEAD_TRANSFORM.get(model.getClass())) {
-            if (submitVanillaHeaded(model, headed, tuning, state, poseStack, collector)) {
+            if (submitVanillaHeaded(model, headed, tuning, state, headItem, poseStack, collector)) {
                 return;
             }
         }
         ModelPart root = model.root();
         Map<String, ModelPart> parts = collectParts(root);
-        Anchor anchor = resolveAnchor(model, root, parts, tuning);
-        if (anchor == null) {
-            submitBoxFallback(model, state, tuning, poseStack, collector);
+        List<Anchor> anchors = resolveAnchors(model, root, parts, tuning);
+        if (anchors.isEmpty()) {
+            submitBoxFallback(model, state, tuning, headItem, poseStack, collector);
             return;
         }
+        for (Anchor anchor : anchors) {
+            submitAnchor(anchor, root, tuning, state, headItem, poseStack, collector);
+        }
+    }
+
+    private static void submitAnchor(Anchor anchor, ModelPart root, HeadwearTuning tuning, EntityRenderState state,
+                                     ItemStackRenderState headItem, PoseStack poseStack,
+                                     SubmitNodeCollector collector) {
         if (anchor.width <= 1.0E-4F) {
             return;
         }
@@ -140,12 +166,12 @@ public final class KeenHeadwearRenderer {
         poseStack.translate(centerX + tuning.offsetX(), anchorY, centerZ + tuning.offsetZ());
         poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
         poseStack.scale(scale, -scale, -scale);
-        state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
     /** Uses the model's own {@code translateToHead} chain when it overrides the vanilla transform. */
     private static boolean submitVanillaHeaded(EntityModel<?> model, HeadedModel headed, HeadwearTuning tuning,
-                                               LivingEntityRenderState state, PoseStack poseStack,
+                                               EntityRenderState state, ItemStackRenderState headItem, PoseStack poseStack,
                                                SubmitNodeCollector collector) {
         if (headed.getHead() == null) {
             return false;
@@ -163,7 +189,7 @@ public final class KeenHeadwearRenderer {
             poseStack.translate(0.0F, -0.25F, 0.0F);
             poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
             poseStack.scale(0.625F, -0.625F, -0.625F);
-            state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+            headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
         } finally {
             poseStack.popPose();
         }
@@ -171,8 +197,9 @@ public final class KeenHeadwearRenderer {
     }
 
     /** Places the item on the entity box when the model exposes no usable head part. */
-    private static void submitBoxFallback(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
-                                          PoseStack poseStack, SubmitNodeCollector collector) {
+    private static void submitBoxFallback(EntityModel<?> model, EntityRenderState state, HeadwearTuning tuning,
+                                          ItemStackRenderState headItem, PoseStack poseStack,
+                                          SubmitNodeCollector collector) {
         float width = Math.min(state.boundingBoxWidth, state.boundingBoxHeight) * HEADLESS_WIDTH_FACTOR;
         float scale = width * HAT_WIDTH * tuning.scale();
         if (!(scale > 1.0E-4F)) {
@@ -184,13 +211,36 @@ public final class KeenHeadwearRenderer {
         poseStack.translate(tuning.offsetX(), anchorY, tuning.offsetZ());
         poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
         poseStack.scale(scale, -scale, -scale);
-        state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+        headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
     private record Anchor(List<ModelPart> chain, AABB box, float width) {
     }
 
     private record ModelCube(String path, AABB box, float volume) {
+    }
+
+    private static List<Anchor> resolveAnchors(EntityModel<?> model, ModelPart root, Map<String, ModelPart> parts,
+                                               HeadwearTuning tuning) {
+        if (tuning.anchorPart() == null && model instanceof WitherBossModel) {
+            List<Anchor> heads = new ArrayList<>();
+            for (String name : WITHER_HEAD_PARTS) {
+                Anchor head = anchorForPath("/" + name, parts);
+                if (head != null) {
+                    heads.add(head);
+                }
+            }
+            if (!heads.isEmpty()) {
+                return List.copyOf(heads);
+            }
+        }
+        Anchor anchor = resolveAnchor(model, root, parts, tuning);
+        return anchor == null ? List.of() : List.of(anchor);
+    }
+
+    private static Anchor anchorForPath(String path, Map<String, ModelPart> parts) {
+        AABB box = measure(parts.get(path));
+        return box == null ? null : makeAnchor(path, parts, box);
     }
 
     private static Anchor resolveAnchor(EntityModel<?> model, ModelPart root, Map<String, ModelPart> parts,
