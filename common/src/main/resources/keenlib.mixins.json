@@ -18,8 +18,10 @@
     "MixinServerExplosion"
   ],
   "client": [
+    "MixinCustomHeadLayer",
     "MixinLivingEntityRenderer",
-    "MixinMinecraft"
+    "MixinMinecraft",
+    "MixinModel"
   ],
   "server": [],
   "injectors": {

@@ -9,25 +9,31 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.phys.AABB;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-import java.util.function.Function;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Client-only fallback head layer for renderers that do not add vanilla's {@code CustomHeadLayer}.
- *
- * <p>Models implementing {@link HeadedModel} reuse the vanilla transform chain. Other models get the
- * item fitted to the bounding box of their {@code head} part, or to the entity's bounding box when
- * the model has no such part (slimes, squids, ghasts and similar).
+ * Client-only headwear layer. Fits the item to the main cubes of the model's head part, following the
+ * full part hierarchy and pose, and falls back to the model's largest cube for headless models.
  */
 public final class KeenHeadwearRenderer {
 
-    /** A hat at vanilla's head scale is 1.25 blocks wide; this keeps it 1.25x the head width. */
     private static final float HAT_WIDTH = 1.25F;
-    /** How far the brim sinks below the top of the head, relative to the fitted scale. */
-    private static final float BRIM_SINK = 0.2F;
-    /** Vertical lift baked into an item's own {@code head} display transform, relative to the scale. */
-    private static final float HEAD_DISPLAY_LIFT = 0.2F;
+    /** How far the item anchor sits below the top of the anchor box, relative to its scale. */
+    private static final float ANCHOR_DROP = 0.4F;
     private static final float MODEL_UNIT = 1.0F / 16.0F;
+    private static final float MIN_CUBE_SHARE = 0.1F;
+    private static final float WRAPPED_MARGIN = 0.2F;
+    private static final float ITEM_WIDTH_FALLBACK = 1.0F;
 
     private KeenHeadwearRenderer() {
     }
@@ -41,90 +47,380 @@ public final class KeenHeadwearRenderer {
         if (model == null) {
             return;
         }
-        HeadwearTuning tuning = KeenHeadwear.tuning(state.entityType);
         poseStack.pushPose();
-        model.root().translateAndRotate(poseStack);
-        if (model instanceof HeadedModel headed) {
-            submitHeaded(headed, tuning, state, poseStack, collector);
-        } else {
-            submitFitted(model, tuning, state, poseStack, collector);
-        }
-        poseStack.popPose();
-    }
-
-    private static void submitHeaded(HeadedModel headed, HeadwearTuning tuning, LivingEntityRenderState state,
-                                     PoseStack poseStack, SubmitNodeCollector collector) {
-        headed.translateToHead(poseStack);
-        poseStack.translate(tuning.offsetX(), tuning.offsetY(), tuning.offsetZ());
-        float scale = headed.getCustomHeadLayerScale() * tuning.scale();
-        poseStack.scale(scale, scale, scale);
-        poseStack.translate(0.0F, -0.25F, 0.0F);
-        poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
-        poseStack.scale(0.625F, -0.625F, -0.625F);
-        state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
-    }
-
-    private static void submitFitted(EntityModel<?> model, HeadwearTuning tuning, LivingEntityRenderState state,
-                                     PoseStack poseStack, SubmitNodeCollector collector) {
-        ModelPart head = findHead(model);
-        if (head != null) {
-            float[] box = localBox(head);
-            if (box != null) {
-                float width = Math.max(box[3] - box[0], box[5] - box[2]);
-                float scale = width * HAT_WIDTH * tuning.scale();
-                if (scale > 1.0E-4F) {
-                    poseStack.pushPose();
-                    head.translateAndRotate(poseStack);
-                    // Model space has +y pointing down, so the top of the head is the box minimum.
-                    place(box[0] + (box[3] - box[0]) * 0.5F, box[1],
-                            box[2] + (box[5] - box[2]) * 0.5F, scale, tuning, state, poseStack, collector);
-                    poseStack.popPose();
-                    return;
-                }
-            }
-        }
-        // Models without a head part (slimes, squids, ghasts) are fitted to the entity box. The
-        // renderer maps model y = 0 to 1.5 blocks above the feet before the model-space flip.
-        float width = Math.min(state.boundingBoxWidth, state.boundingBoxHeight) * 0.6F;
-        float scale = width * HAT_WIDTH * tuning.scale();
-        if (scale > 1.0E-4F) {
-            place(0.0F, 1.5F - state.boundingBoxHeight, 0.0F, scale, tuning, state, poseStack, collector);
+        try {
+            submitModel(model, state, KeenHeadwear.tuning(state.entityType), poseStack, collector);
+        } finally {
+            poseStack.popPose();
         }
     }
 
-    private static void place(float centerX, float topY, float centerZ, float scale, HeadwearTuning tuning,
-                              LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
-        float anchorY = topY + (BRIM_SINK + HEAD_DISPLAY_LIFT) * scale + tuning.offsetY();
+    private static void submitModel(EntityModel<?> model, LivingEntityRenderState state, HeadwearTuning tuning,
+                                    PoseStack poseStack, SubmitNodeCollector collector) {
+        ModelPart root = model.root();
+        Map<String, ModelPart> parts = collectParts(root);
+        Anchor anchor = resolveAnchor(model, root, parts, tuning);
+        if (anchor == null || anchor.width <= 1.0E-4F) {
+            return;
+        }
+        float scale = anchor.width * HAT_WIDTH * tuning.scale() / itemWidth(state);
+        if (!(scale > 1.0E-4F)) {
+            return;
+        }
+        float centerX = (float) ((anchor.box.minX + anchor.box.maxX) * 0.5);
+        float centerZ = (float) ((anchor.box.minZ + anchor.box.maxZ) * 0.5);
+        float anchorY = (float) anchor.box.minY + ANCHOR_DROP * scale + tuning.offsetY();
+        root.translateAndRotate(poseStack);
+        for (ModelPart part : anchor.chain) {
+            part.translateAndRotate(poseStack);
+        }
         poseStack.translate(centerX + tuning.offsetX(), anchorY, centerZ + tuning.offsetZ());
         poseStack.rotateDegrees(Axis.YP, 180.0F + tuning.yaw());
         poseStack.scale(scale, -scale, -scale);
         state.headItem.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 
-    /** Looks up the model's head part by common vanilla names; returns null when there is none. */
-    private static ModelPart findHead(EntityModel<?> model) {
-        Function<String, ModelPart> lookup = model.root().createPartLookup();
-        ModelPart part = lookup.apply("head");
-        if (part == null) {
-            part = lookup.apply("center_head");
+    private static float itemWidth(LivingEntityRenderState state) {
+        try {
+            AABB box = state.headItem.getModelBoundingBox();
+            if (box != null && box.getXsize() > 0.01F) {
+                return (float) box.getXsize();
+            }
+        } catch (Throwable ignored) {
         }
-        return part;
+        return ITEM_WIDTH_FALLBACK;
     }
 
-    /** Bounding box of a part and its children in its own pivot frame, in blocks. */
-    private static float[] localBox(ModelPart part) {
-        float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
-                -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-        boolean[] found = {false};
-        part.visit(new PoseStack(), (pose, path, index, cube) -> {
-            found[0] = true;
-            box[0] = Math.min(box[0], cube.minX * MODEL_UNIT);
-            box[1] = Math.min(box[1], cube.minY * MODEL_UNIT);
-            box[2] = Math.min(box[2], cube.minZ * MODEL_UNIT);
-            box[3] = Math.max(box[3], cube.maxX * MODEL_UNIT);
-            box[4] = Math.max(box[4], cube.maxY * MODEL_UNIT);
-            box[5] = Math.max(box[5], cube.maxZ * MODEL_UNIT);
+    private record Anchor(List<ModelPart> chain, AABB box, float width) {
+    }
+
+    private record ModelCube(String path, AABB box, float volume) {
+    }
+
+    private static Anchor resolveAnchor(EntityModel<?> model, ModelPart root, Map<String, ModelPart> parts,
+                                        HeadwearTuning tuning) {
+        if (tuning.anchorPart() != null) {
+            ModelPart explicit = root.createPartLookup().apply(tuning.anchorPart());
+            if (explicit != null) {
+                String path = pathOf(parts, explicit);
+                AABB box = measure(explicit);
+                if (path != null && box != null) {
+                    return makeAnchor(path, parts, box);
+                }
+            }
+        }
+        String headPath = findHead(parts);
+        if (headPath != null) {
+            ModelPart head = parts.get(headPath);
+            AABB box = head == null ? null : measure(head);
+            if (box != null) {
+                List<ModelCube> cubes = modelCubes(root, parts);
+                float headTop = transformPoint(chainPose(root, headPath), box).y;
+                ModelCube top = highestSubject(cubes);
+                if (top != null && headTop > top.box.minY + WRAPPED_MARGIN
+                        && boxCenterInside(chainPose(root, headPath), box, top.box)) {
+                    AABB topBox = measure(parts.get(top.path));
+                    if (topBox != null) {
+                        return makeAnchor(top.path, parts, topBox);
+                    }
+                }
+                return makeAnchor(headPath, parts, box);
+            }
+        }
+        if (model instanceof HeadedModel headed) {
+            ModelPart head = headed.getHead();
+            if (head != null) {
+                String path = pathOf(parts, head);
+                AABB box = measure(head);
+                if (path != null && box != null) {
+                    return makeAnchor(path, parts, box);
+                }
+            }
+        }
+        ModelCube largest = largestCube(modelCubes(root, parts));
+        if (largest != null) {
+            AABB box = measure(parts.get(largest.path));
+            if (box != null) {
+                return makeAnchor(largest.path, parts, box);
+            }
+        }
+        return null;
+    }
+
+    private static Anchor makeAnchor(String path, Map<String, ModelPart> parts, AABB box) {
+        List<ModelPart> chain = new ArrayList<>();
+        if (!path.isEmpty()) {
+            ModelPart part = parts.get("");
+            for (String name : path.substring(1).split("/")) {
+                if (part == null) {
+                    return null;
+                }
+                part = part.getChild(name);
+                if (part == null) {
+                    return null;
+                }
+                chain.add(part);
+            }
+        }
+        float width = (float) box.getXsize();
+        if (width < 0.02F) {
+            width = (float) box.getZsize();
+        }
+        return new Anchor(List.copyOf(chain), box, width);
+    }
+
+    private static Map<String, ModelPart> collectParts(ModelPart root) {
+        Set<String> paths = new LinkedHashSet<>();
+        root.visit(new PoseStack(), (pose, path, cubeIndex, cube) -> paths.add(path));
+        Map<String, ModelPart> map = new LinkedHashMap<>();
+        map.put("", root);
+        for (String path : paths) {
+            if (path.isEmpty()) {
+                continue;
+            }
+            ModelPart part = root;
+            StringBuilder sb = new StringBuilder();
+            for (String name : path.substring(1).split("/")) {
+                part = part == null ? null : part.getChild(name);
+                if (part == null) {
+                    break;
+                }
+                sb.append('/').append(name);
+                map.putIfAbsent(sb.toString(), part);
+            }
+        }
+        return map;
+    }
+
+    private static String pathOf(Map<String, ModelPart> parts, ModelPart target) {
+        for (Map.Entry<String, ModelPart> entry : parts.entrySet()) {
+            if (entry.getValue() == target) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    private static String findHead(Map<String, ModelPart> parts) {
+        String best = null;
+        for (String path : parts.keySet()) {
+            if (path.isEmpty()) {
+                continue;
+            }
+            String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            if (name.contains("head") && name.contains("center") && (best == null || path.length() < best.length())) {
+                best = path;
+            }
+        }
+        if (best != null) {
+            return best;
+        }
+        for (String path : parts.keySet()) {
+            if (path.isEmpty()) {
+                continue;
+            }
+            String name = path.substring(path.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            if (name.contains("head") && (best == null || path.length() < best.length())) {
+                best = path;
+            }
+        }
+        return best;
+    }
+
+    private static boolean isHatPath(String path) {
+        if (path.isEmpty()) {
+            return false;
+        }
+        for (String name : path.substring(1).split("/")) {
+            if (name.toLowerCase(Locale.ROOT).startsWith("hat")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean pathVisible(Map<String, ModelPart> parts, String path) {
+        ModelPart root = parts.get("");
+        if (root != null && !root.visible) {
+            return false;
+        }
+        if (path.isEmpty()) {
+            return true;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String name : path.substring(1).split("/")) {
+            sb.append('/').append(name);
+            ModelPart part = parts.get(sb.toString());
+            if (part != null && !part.visible) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Matrix4f selfPose(ModelPart part) {
+        PoseStack stack = new PoseStack();
+        part.translateAndRotate(stack);
+        return new Matrix4f(stack.last().pose());
+    }
+
+    private static Matrix4f chainPose(ModelPart root, String path) {
+        PoseStack stack = new PoseStack();
+        root.translateAndRotate(stack);
+        if (!path.isEmpty()) {
+            ModelPart part = root;
+            for (String name : path.substring(1).split("/")) {
+                part = part == null ? null : part.getChild(name);
+                if (part == null) {
+                    break;
+                }
+                part.translateAndRotate(stack);
+            }
+        }
+        return new Matrix4f(stack.last().pose());
+    }
+
+    private static Vector3f transformPoint(Matrix4f matrix, AABB box) {
+        return matrix.transformPosition(
+                (float) ((box.minX + box.maxX) * 0.5),
+                (float) box.minY,
+                (float) ((box.minZ + box.maxZ) * 0.5),
+                new Vector3f());
+    }
+
+    /** True when the head's centre lies within the horizontal footprint of a covering part. */
+    private static boolean boxCenterInside(Matrix4f matrix, AABB box, AABB cover) {
+        Vector3f center = matrix.transformPosition(
+                (float) ((box.minX + box.maxX) * 0.5),
+                (float) ((box.minY + box.maxY) * 0.5),
+                (float) ((box.minZ + box.maxZ) * 0.5),
+                new Vector3f());
+        return center.x >= cover.minX && center.x <= cover.maxX
+                && center.z >= cover.minZ && center.z <= cover.maxZ;
+    }
+
+    private static AABB transformCube(Matrix4f matrix, ModelPart.Cube cube) {
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        double maxZ = -Double.MAX_VALUE;
+        Vector3f v = new Vector3f();
+        for (int i = 0; i < 8; i++) {
+            float x = ((i & 1) == 0 ? cube.minX : cube.maxX) * MODEL_UNIT;
+            float y = ((i & 2) == 0 ? cube.minY : cube.maxY) * MODEL_UNIT;
+            float z = ((i & 4) == 0 ? cube.minZ : cube.maxZ) * MODEL_UNIT;
+            matrix.transformPosition(x, y, z, v);
+            minX = Math.min(minX, v.x());
+            maxX = Math.max(maxX, v.x());
+            minY = Math.min(minY, v.y());
+            maxY = Math.max(maxY, v.y());
+            minZ = Math.min(minZ, v.z());
+            maxZ = Math.max(maxZ, v.z());
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private static List<ModelCube> modelCubes(ModelPart root, Map<String, ModelPart> parts) {
+        List<ModelCube> cubes = new ArrayList<>();
+        root.visit(new PoseStack(), (pose, path, cubeIndex, cube) -> {
+            if (!pathVisible(parts, path) || isHatPath(path)) {
+                return;
+            }
+            float dx = cube.maxX - cube.minX;
+            float dy = cube.maxY - cube.minY;
+            float dz = cube.maxZ - cube.minZ;
+            if (dx <= 0.0F || dy <= 0.0F || dz <= 0.0F) {
+                return;
+            }
+            cubes.add(new ModelCube(path, transformCube(pose.pose(), cube), dx * dy * dz));
         });
-        return found[0] ? box : null;
+        return cubes;
+    }
+
+    private static ModelCube largestCube(List<ModelCube> cubes) {
+        ModelCube best = null;
+        for (ModelCube cube : cubes) {
+            if (best == null || cube.volume > best.volume) {
+                best = cube;
+            }
+        }
+        return best;
+    }
+
+    private static ModelCube highestSubject(List<ModelCube> cubes) {
+        float max = 0.0F;
+        for (ModelCube cube : cubes) {
+            max = Math.max(max, cube.volume);
+        }
+        if (max <= 0.0F) {
+            return null;
+        }
+        ModelCube best = null;
+        for (ModelCube cube : cubes) {
+            if (cube.volume < max * MIN_CUBE_SHARE) {
+                continue;
+            }
+            if (best == null || cube.box.minY < best.box.minY) {
+                best = cube;
+            }
+        }
+        return best;
+    }
+
+    private static AABB measure(ModelPart part) {
+        if (part == null) {
+            return null;
+        }
+        Map<String, ModelPart> local = collectParts(part);
+        Matrix4f inverse = new Matrix4f(selfPose(part)).invert();
+        List<ModelCube> cubes = new ArrayList<>();
+        part.visit(new PoseStack(), (pose, path, cubeIndex, cube) -> {
+            if (!pathVisible(local, path) || isHatPath(path)) {
+                return;
+            }
+            float dx = cube.maxX - cube.minX;
+            float dy = cube.maxY - cube.minY;
+            float dz = cube.maxZ - cube.minZ;
+            if (dx <= 0.0F || dy <= 0.0F || dz <= 0.0F) {
+                return;
+            }
+            Matrix4f matrix = new Matrix4f(inverse).mul(pose.pose());
+            cubes.add(new ModelCube(path, transformCube(matrix, cube), dx * dy * dz));
+        });
+        if (cubes.isEmpty()) {
+            return null;
+        }
+        ModelCube main = largestCube(cubes);
+        if (main == null) {
+            return null;
+        }
+        float max = main.volume;
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        double maxZ = -Double.MAX_VALUE;
+        for (ModelCube cube : cubes) {
+            if (cube != main) {
+                if (cube.volume < max * MIN_CUBE_SHARE) {
+                    continue;
+                }
+                double cx = (cube.box.minX + cube.box.maxX) * 0.5;
+                double cz = (cube.box.minZ + cube.box.maxZ) * 0.5;
+                if (cx < main.box.minX || cx > main.box.maxX || cz < main.box.minZ || cz > main.box.maxZ) {
+                    continue;
+                }
+            }
+            minX = Math.min(minX, cube.box.minX);
+            minY = Math.min(minY, cube.box.minY);
+            minZ = Math.min(minZ, cube.box.minZ);
+            maxX = Math.max(maxX, cube.box.maxX);
+            maxY = Math.max(maxY, cube.box.maxY);
+            maxZ = Math.max(maxZ, cube.box.maxZ);
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 }
