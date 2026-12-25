@@ -18,6 +18,7 @@
     "MixinServerExplosion"
   ],
   "client": [
+    "MixinLivingEntityRenderer",
     "MixinMinecraft"
   ],
   "server": [],
