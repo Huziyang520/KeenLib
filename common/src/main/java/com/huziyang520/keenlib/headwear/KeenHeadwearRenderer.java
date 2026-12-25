@@ -6,6 +6,7 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HeadedModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.AgeableMobRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -13,6 +14,7 @@ import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -27,12 +29,12 @@ import java.util.Set;
  */
 public final class KeenHeadwearRenderer {
 
-    private static final float HAT_WIDTH = 1.25F;
+    private static final float HAT_WIDTH = 1.28F;
     /** How far the item anchor sits below the top of the anchor box, relative to its scale. */
     private static final float ANCHOR_DROP = 0.35F;
     private static final float MODEL_UNIT = 1.0F / 16.0F;
     private static final float MIN_CUBE_SHARE = 0.5F;
-    private static final float CROWN_SHARE = 0.15F;
+    private static final float CROWN_SHARE = 0.10F;
     private static final float WRAPPED_MARGIN = 0.2F;
     private static final float HEADLESS_WIDTH_FACTOR = 0.6F;
 
@@ -55,7 +57,7 @@ public final class KeenHeadwearRenderer {
         if (state.headItem.isEmpty() || state.entityType == null) {
             return;
         }
-        EntityModel<?> model = renderer.getModel();
+        EntityModel<?> model = resolveModel(renderer, state);
         if (model == null) {
             return;
         }
@@ -64,6 +66,22 @@ public final class KeenHeadwearRenderer {
             submitModel(model, state, KeenHeadwear.tuning(state.entityType), poseStack, collector);
         } finally {
             poseStack.popPose();
+        }
+    }
+
+    /** Baby renderers keep the adult in {@code getModel()}; read the baby model they actually draw. */
+    private static EntityModel<?> resolveModel(LivingEntityRenderer<?, ?, ?> renderer, LivingEntityRenderState state) {
+        EntityModel<?> model = renderer.getModel();
+        if (!state.isBaby || !(renderer instanceof AgeableMobRenderer<?, ?, ?>)) {
+            return model;
+        }
+        try {
+            Field field = AgeableMobRenderer.class.getDeclaredField("babyModel");
+            field.setAccessible(true);
+            EntityModel<?> baby = (EntityModel<?>) field.get(renderer);
+            return baby != null ? baby : model;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return model;
         }
     }
 
@@ -212,6 +230,18 @@ public final class KeenHeadwearRenderer {
                 AABB box = measure(head);
                 if (path != null && box != null) {
                     return makeAnchor(path, parts, box);
+                }
+            }
+        }
+        ModelCube largest = largestCube(modelCubes(root, parts));
+        if (largest != null) {
+            AABB box = measure(parts.get(largest.path));
+            if (box != null) {
+                // Headless bodies are long and flat; the narrow horizontal side gives a sane hat width.
+                float width = (float) Math.min(box.getXsize(), box.getZsize());
+                Anchor anchor = makeAnchor(largest.path, parts, box);
+                if (anchor != null) {
+                    return new Anchor(anchor.chain, box, width < 0.02F ? anchor.width : width);
                 }
             }
         }
