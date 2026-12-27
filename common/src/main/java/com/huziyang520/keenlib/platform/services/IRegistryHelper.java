@@ -13,12 +13,18 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -42,6 +48,22 @@ public interface IRegistryHelper {
     default <T extends Entity> Supplier<EntityType<T>> entity(String modId, String path,
                                                                Supplier<EntityType.Builder<T>> builder) {
         throw new UnsupportedOperationException("Entity registration is not supported by this registry helper");
+    }
+
+    default <T extends Block> Holder<Block> block(String modId, String path,
+                                                  Function<BlockBehaviour.Properties, T> factory) {
+        throw new UnsupportedOperationException("Block registration is not supported by this registry helper");
+    }
+
+    default <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String modId, String path,
+                                                                          BlockEntityType.BlockEntitySupplier<T> supplier,
+                                                                          Supplier<Block[]> blocks) {
+        throw new UnsupportedOperationException("Block entity registration is not supported by this registry helper");
+    }
+
+    default <T extends AbstractContainerMenu> Holder<MenuType<T>> menu(String modId, String path,
+                                                                      MenuType.MenuSupplier<T> supplier) {
+        throw new UnsupportedOperationException("Menu registration is not supported by this registry helper");
     }
 
     default void addToTab(String modId, ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {

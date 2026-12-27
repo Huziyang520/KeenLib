@@ -13,12 +13,18 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -67,6 +73,21 @@ public final class KeenRegistry {
 
     public <T extends Entity> Supplier<EntityType<T>> entity(String path, Supplier<EntityType.Builder<T>> builder) {
         return Services.REGISTRY.entity(modId, path, builder);
+    }
+
+    public <T extends Block> Holder<Block> block(String path, Function<BlockBehaviour.Properties, T> factory) {
+        return Services.REGISTRY.block(modId, path, factory);
+    }
+
+    public <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String path,
+                                                                         BlockEntityType.BlockEntitySupplier<T> supplier,
+                                                                         Supplier<Block[]> blocks) {
+        return Services.REGISTRY.blockEntity(modId, path, supplier, blocks);
+    }
+
+    public <T extends AbstractContainerMenu> Holder<MenuType<T>> menu(String path,
+                                                                      MenuType.MenuSupplier<T> supplier) {
+        return Services.REGISTRY.menu(modId, path, supplier);
     }
 
     public void addToTab(ResourceKey<CreativeModeTab> tab, Supplier<Item> item) {

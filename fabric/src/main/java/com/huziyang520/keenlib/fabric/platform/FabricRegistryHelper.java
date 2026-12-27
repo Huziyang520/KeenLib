@@ -16,15 +16,23 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -53,6 +61,37 @@ public class FabricRegistryHelper implements IRegistryHelper {
         EntityType<T> type = builder.get().build(ResourceKey.create(Registries.ENTITY_TYPE, id));
         Registry.register(BuiltInRegistries.ENTITY_TYPE, id, type);
         return () -> type;
+    }
+
+    @Override
+    public <T extends Block> Holder<Block> block(String modId, String path,
+                                                 Function<BlockBehaviour.Properties, T> factory) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
+        Block block = Registry.register(BuiltInRegistries.BLOCK, key,
+                factory.apply(BlockBehaviour.Properties.of().setId(key)));
+        return BuiltInRegistries.BLOCK.wrapAsHolder(block);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String modId, String path,
+                                                                          BlockEntityType.BlockEntitySupplier<T> supplier,
+                                                                          Supplier<Block[]> blocks) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        BlockEntityType<T> type = new BlockEntityType<>(supplier, Set.of(blocks.get()));
+        Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type);
+        return (Holder<BlockEntityType<T>>) (Holder<?>) BuiltInRegistries.BLOCK_ENTITY_TYPE.wrapAsHolder(type);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends AbstractContainerMenu> Holder<MenuType<T>> menu(String modId, String path,
+                                                                      MenuType.MenuSupplier<T> supplier) {
+        Identifier id = Identifier.fromNamespaceAndPath(modId, path);
+        MenuType<T> type = new MenuType<>(supplier, FeatureFlagSet.of());
+        Registry.register(BuiltInRegistries.MENU, id, type);
+        return (Holder<MenuType<T>>) (Holder<?>) BuiltInRegistries.MENU.wrapAsHolder(type);
     }
 
     @Override

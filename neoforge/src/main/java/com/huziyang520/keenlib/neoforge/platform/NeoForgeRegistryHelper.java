@@ -13,14 +13,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -29,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -46,13 +54,19 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
             throw new IllegalArgumentException("NeoForge requires the mod event bus when binding " + modId);
         }
         DeferredRegister.Items items = DeferredRegister.createItems(modId);
+        DeferredRegister.Blocks blocks = DeferredRegister.createBlocks(modId);
+        DeferredRegister<BlockEntityType<?>> blockEntities = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, modId);
+        DeferredRegister<MenuType<?>> menus = DeferredRegister.create(Registries.MENU, modId);
         DeferredRegister<EntityType<?>> entities = DeferredRegister.create(Registries.ENTITY_TYPE, modId);
         DeferredRegister<SoundEvent> sounds = DeferredRegister.create(Registries.SOUND_EVENT, modId);
         DeferredRegister.DataComponents components = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, modId);
         DeferredRegister<CreativeModeTab> tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, modId);
         DeferredRegister<RecipeType<?>> recipeTypes = DeferredRegister.create(Registries.RECIPE_TYPE, modId);
         DeferredRegister<RecipeSerializer<?>> recipeSerializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, modId);
+        blocks.register(bus);
         items.register(bus);
+        blockEntities.register(bus);
+        menus.register(bus);
         entities.register(bus);
         sounds.register(bus);
         components.register(bus);
@@ -66,12 +80,36 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
                 event.accept(item.get());
             }
         });
-        registers.put(modId, new ModRegisters(items, entities, sounds, components, tabs, recipeTypes, recipeSerializers));
+        registers.put(modId, new ModRegisters(items, blocks, blockEntities, menus, entities, sounds, components,
+                tabs, recipeTypes, recipeSerializers));
     }
 
     @Override
     public <T extends Item> Holder<Item> item(String modId, String path, Function<Item.Properties, T> factory) {
         return registers(modId).items.registerItem(path, factory);
+    }
+
+    @Override
+    public <T extends Block> Holder<Block> block(String modId, String path,
+                                                 Function<BlockBehaviour.Properties, T> factory) {
+        return registers(modId).blocks.registerBlock(path, factory);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String modId, String path,
+                                                                          BlockEntityType.BlockEntitySupplier<T> supplier,
+                                                                          Supplier<Block[]> blocks) {
+        return (Holder<BlockEntityType<T>>) (Holder<?>) registers(modId).blockEntities.register(path,
+                () -> new BlockEntityType<>(supplier, Set.of(blocks.get())));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends AbstractContainerMenu> Holder<MenuType<T>> menu(String modId, String path,
+                                                                      MenuType.MenuSupplier<T> supplier) {
+        return (Holder<MenuType<T>>) (Holder<?>) registers(modId).menus.register(path,
+                () -> new MenuType<>(supplier, FeatureFlagSet.of()));
     }
 
     @Override
@@ -148,11 +186,14 @@ public class NeoForgeRegistryHelper implements IRegistryHelper {
         return (Holder<DataComponentType<T>>) (Holder<?>) holder;
     }
 
-    private record ModRegisters(DeferredRegister.Items items, DeferredRegister<EntityType<?>> entities,
-                                DeferredRegister<SoundEvent> sounds,
-                                DeferredRegister.DataComponents components,
-                                DeferredRegister<CreativeModeTab> tabs,
-                                DeferredRegister<RecipeType<?>> recipeTypes,
-                                DeferredRegister<RecipeSerializer<?>> recipeSerializers) {
+    private record ModRegisters(DeferredRegister.Items items, DeferredRegister.Blocks blocks,
+                                DeferredRegister<BlockEntityType<?>> blockEntities,
+                                DeferredRegister<MenuType<?>> menus,
+                                DeferredRegister<EntityType<?>> entities,
+                                 DeferredRegister<SoundEvent> sounds,
+                                 DeferredRegister.DataComponents components,
+                                 DeferredRegister<CreativeModeTab> tabs,
+                                 DeferredRegister<RecipeType<?>> recipeTypes,
+                                 DeferredRegister<RecipeSerializer<?>> recipeSerializers) {
     }
 }
