@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -53,6 +55,19 @@ public interface IRegistryHelper {
     default <T extends Block> Holder<Block> block(String modId, String path,
                                                   Function<BlockBehaviour.Properties, T> factory) {
         throw new UnsupportedOperationException("Block registration is not supported by this registry helper");
+    }
+
+    default <T extends Block> Holder<Block> blockWithItem(String modId, String path,
+                                                         Function<BlockBehaviour.Properties, T> factory) {
+        return blockWithItem(modId, path, factory, BlockItem::new);
+    }
+
+    default <T extends Block> Holder<Block> blockWithItem(String modId, String path,
+                                                         Function<BlockBehaviour.Properties, T> factory,
+                                                         BiFunction<Block, Item.Properties, BlockItem> itemFactory) {
+        Holder<Block> block = block(modId, path, factory);
+        item(modId, path, properties -> itemFactory.apply(block.value(), properties));
+        return block;
     }
 
     default <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String modId, String path,

@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -77,6 +79,17 @@ public final class KeenRegistry {
 
     public <T extends Block> Holder<Block> block(String path, Function<BlockBehaviour.Properties, T> factory) {
         return Services.REGISTRY.block(modId, path, factory);
+    }
+
+    public <T extends Block> Holder<Block> blockWithItem(String path,
+                                                        Function<BlockBehaviour.Properties, T> factory) {
+        return Services.REGISTRY.blockWithItem(modId, path, factory);
+    }
+
+    public <T extends Block> Holder<Block> blockWithItem(String path,
+                                                        Function<BlockBehaviour.Properties, T> factory,
+                                                        BiFunction<Block, Item.Properties, BlockItem> itemFactory) {
+        return Services.REGISTRY.blockWithItem(modId, path, factory, itemFactory);
     }
 
     public <T extends BlockEntity> Holder<BlockEntityType<T>> blockEntity(String path,
