@@ -40,26 +40,35 @@ import java.util.Locale;
  */
 public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<KeenConversionRecipe>> {
 
-    private static final int WIDTH = 176;
-    private static final int MIN_HEIGHT = 64;
+    private static final int WIDTH = 188;
+    private static final int MIN_HEIGHT = 56;
     private static final int COLUMNS = 3;
-    private static final int SLOT = 18;
-    private static final int TOP = 14;
-    private static final int INPUT_X = 6;
-    private static final int ARROW_X = 66;
-    private static final int OUTPUT_X = 104;
-    private static final int INFO_GAP = 6;
+    // Standard slots are 18x18; output slots draw a 26x26 frame that overhangs the 16x16
+    // ingredient rect by 5 px on every side, so output cells need a 26 px pitch and margins.
+    private static final int INPUT_PITCH = 18;
+    private static final int OUTPUT_PITCH = 26;
+    private static final int CONTENT_TOP = 5;
+    private static final int TOP = CONTENT_TOP + 5;
+    private static final int INPUT_X = 9;
+    private static final int OUTPUT_X = 107;
+    private static final int ARROW_X = 68;
+    private static final int ARROW_WIDTH = 28;
+    private static final int ARROW_HEIGHT = 16;
+    private static final int FLUID_SIZE = 16;
+    // Vertically centered on the first slot row (16 px ingredient area) so the arrow points
+    // straight from the main inputs to the main outputs even when byproducts add rows below.
+    private static final int ARROW_Y = TOP + (FLUID_SIZE - ARROW_HEIGHT) / 2;
+    private static final int BYPRODUCT_GAP = 4;
+    private static final int INFO_X = 8;
+    private static final int INFO_GAP = 8;
     private static final int LINE_HEIGHT = 10;
-    private static final int BOTTOM_PADDING = 4;
-    private static final int HEADER_COLOR = 0xFF555555;
+    private static final int BOTTOM_PADDING = 6;
     private static final int INFO_COLOR = 0xFF404040;
     private static final int SUCCESS_COLOR = 0xFF2E7D32;
     private static final int PARTIAL_COLOR = 0xFFB26A00;
     private static final long FLUID_AMOUNT = 1000L;
-    private static final int FLUID_SIZE = 16;
 
     private final KeenRecipeKind kind;
-    private final IGuiHelper guiHelper;
     private final IRecipeType<RecipeHolder<KeenConversionRecipe>> recipeType;
     private final IDrawable icon;
     private final IDrawable arrow;
@@ -67,11 +76,14 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
 
     KeenRecipeCategory(KeenRecipeKind kind, IGuiHelper guiHelper) {
         this.kind = kind;
-        this.guiHelper = guiHelper;
         this.recipeType = createRecipeType(kind);
         this.icon = guiHelper.createDrawableItemLike(iconItem(kind));
-        this.arrow = guiHelper.createDrawable(arrowTexture(kind), 0, 0, 28, 16);
-        this.height = computeHeight(1, 4);
+        // DrawableBuilder assumes a 256x256 sheet unless told otherwise, which stretches the
+        // 28x16 arrow's UVs across the wrong texels and makes it invisible.
+        this.arrow = guiHelper.drawableBuilder(arrowTexture(kind), 0, 0, ARROW_WIDTH, ARROW_HEIGHT)
+                .setTextureSize(ARROW_WIDTH, ARROW_HEIGHT)
+                .build();
+        this.height = computeHeight(contentBottom(1, 1, 0), 4);
     }
 
     KeenRecipeKind kind() {
@@ -117,8 +129,8 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
             addFluidInput(builder, recipe, inputCell++);
         }
         for (KeenItemInput input : recipe.inputs()) {
-            int x = INPUT_X + (inputCell % COLUMNS) * SLOT;
-            int y = TOP + (inputCell / COLUMNS) * SLOT;
+            int x = INPUT_X + (inputCell % COLUMNS) * INPUT_PITCH;
+            int y = TOP + (inputCell / COLUMNS) * INPUT_PITCH;
             inputCell++;
             builder.addSlot(RecipeIngredientRole.INPUT, x, y)
                     .setStandardSlotBackground()
@@ -129,16 +141,21 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
                     });
         }
 
-        int outputCell = 0;
+        int outputIndex = 0;
         for (KeenRecipeOutput output : recipe.outputs()) {
-            addOutput(builder, recipe, output, false, outputCell++);
+            addOutput(builder, recipe, output, false,
+                    OUTPUT_X + (outputIndex % COLUMNS) * OUTPUT_PITCH,
+                    TOP + (outputIndex / COLUMNS) * OUTPUT_PITCH);
+            outputIndex++;
         }
-        if (!recipe.byproducts().isEmpty()) {
-            // Byproducts start on a fresh row so the two groups stay visually separate.
-            outputCell = rows(recipe.outputs().size()) * COLUMNS;
-            for (KeenRecipeOutput output : recipe.byproducts()) {
-                addOutput(builder, recipe, output, true, outputCell++);
-            }
+        // Byproducts keep a gap below the main outputs so the two groups stay visually separate.
+        int byproductRowBase = rows(recipe.outputs().size());
+        int byproductIndex = 0;
+        for (KeenRecipeOutput output : recipe.byproducts()) {
+            addOutput(builder, recipe, output, true,
+                    OUTPUT_X + (byproductIndex % COLUMNS) * OUTPUT_PITCH,
+                    TOP + (byproductRowBase + byproductIndex / COLUMNS) * OUTPUT_PITCH + BYPRODUCT_GAP);
+            byproductIndex++;
         }
     }
 
@@ -147,17 +164,15 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
                      GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
         KeenConversionRecipe recipe = holder.value();
         Font font = Minecraft.getInstance().font;
-        guiGraphics.text(font, Component.translatable("jei.keenlib.inputs"), INPUT_X, 3, HEADER_COLOR);
-        guiGraphics.text(font, Component.translatable("jei.keenlib.outputs"), OUTPUT_X, 3, HEADER_COLOR);
 
-        int arrowY = TOP + Math.max(0, (contentRows(recipe) * SLOT - arrow.getHeight()) / 2);
-        arrow.draw(guiGraphics, ARROW_X, arrowY);
+        arrow.draw(guiGraphics, ARROW_X, ARROW_Y);
 
+        int infoTop = contentBottom(recipe) + INFO_GAP;
         List<Component> lines = infoLines(recipe);
-        int infoTop = height - BOTTOM_PADDING - lines.size() * LINE_HEIGHT;
         for (int i = 0; i < lines.size(); i++) {
             int color = i == 0 ? successColor(recipe.chance()) : INFO_COLOR;
-            guiGraphics.text(font, lines.get(i), INPUT_X, infoTop + i * LINE_HEIGHT, color);
+            // No drop shadow: on the light JEI panel a dark shadow reads as a ghosted second copy.
+            guiGraphics.text(font, lines.get(i), INFO_X, infoTop + i * LINE_HEIGHT, color, false);
         }
     }
 
@@ -180,30 +195,36 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
      * {@link #MIN_HEIGHT} and enough room for the tallest info block.
      */
     void updateHeight(Collection<RecipeHolder<KeenConversionRecipe>> holders) {
-        int maxRows = 1;
+        int maxBottom = contentBottom(1, 1, 0);
         int maxLines = 1;
         for (RecipeHolder<KeenConversionRecipe> holder : holders) {
-            maxRows = Math.max(maxRows, contentRows(holder.value()));
+            maxBottom = Math.max(maxBottom, contentBottom(holder.value()));
             maxLines = Math.max(maxLines, infoLines(holder.value()).size());
         }
-        this.height = computeHeight(maxRows, maxLines);
+        this.height = computeHeight(maxBottom, maxLines);
     }
 
-    private int computeHeight(int contentRows, int infoLines) {
-        return Math.max(MIN_HEIGHT,
-                TOP + contentRows * SLOT + INFO_GAP + infoLines * LINE_HEIGHT + BOTTOM_PADDING);
+    private int computeHeight(int contentBottom, int infoLines) {
+        return Math.max(MIN_HEIGHT, contentBottom + INFO_GAP + infoLines * LINE_HEIGHT + BOTTOM_PADDING);
     }
 
-    private int contentRows(KeenConversionRecipe recipe) {
+    private int contentBottom(KeenConversionRecipe recipe) {
         int inputCells = recipe.inputs().size() + (kind == KeenRecipeKind.FLUID_CRAFTING ? 1 : 0);
-        int outputRows = rows(recipe.outputs().size()) + rows(recipe.byproducts().size());
-        return Math.max(1, Math.max(rows(inputCells), outputRows));
+        return contentBottom(inputCells, recipe.outputs().size(), recipe.byproducts().size());
+    }
+
+    private int contentBottom(int inputCells, int outputCount, int byproductCount) {
+        int inputBottom = TOP - 1 + rows(inputCells) * INPUT_PITCH;
+        int byproductRows = rows(byproductCount);
+        int outputHeight = rows(outputCount) * OUTPUT_PITCH
+                + (byproductRows > 0 ? BYPRODUCT_GAP + byproductRows * OUTPUT_PITCH : 0);
+        return Math.max(inputBottom, CONTENT_TOP + outputHeight);
     }
 
     private void addFluidInput(IRecipeLayoutBuilder builder, KeenConversionRecipe recipe, int cell) {
         KeenFluidIngredient ingredient = recipe.fluid();
-        int x = INPUT_X + (cell % COLUMNS) * SLOT;
-        int y = TOP + (cell / COLUMNS) * SLOT;
+        int x = INPUT_X + (cell % COLUMNS) * INPUT_PITCH;
+        int y = TOP + (cell / COLUMNS) * INPUT_PITCH;
         IRecipeSlotBuilder slot = builder.addSlot(RecipeIngredientRole.INPUT, x, y)
                 .setStandardSlotBackground()
                 .setFluidRenderer(FLUID_AMOUNT, false, FLUID_SIZE, FLUID_SIZE);
@@ -223,9 +244,7 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     }
 
     private void addOutput(IRecipeLayoutBuilder builder, KeenConversionRecipe recipe, KeenRecipeOutput output,
-                           boolean byproduct, int cell) {
-        int x = OUTPUT_X + (cell % COLUMNS) * SLOT;
-        int y = TOP + (cell / COLUMNS) * SLOT;
+                           boolean byproduct, int x, int y) {
         IRecipeSlotBuilder slot = builder.addSlot(RecipeIngredientRole.OUTPUT, x, y).setOutputSlotBackground();
         if (output.isItem()) {
             slot.addItemStacks(List.of(new ItemStack(output.item(), output.count())));
