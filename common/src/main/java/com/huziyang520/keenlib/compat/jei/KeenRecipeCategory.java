@@ -60,7 +60,6 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     private static final int SUCCESS_COLOR = 0xFF2E7D32;
     private static final int PARTIAL_COLOR = 0xFFB26A00;
     private static final long FLUID_AMOUNT = 1000L;
-    private static final String INFO_SEPARATOR = "  ";
     private static final Identifier BOLT_YELLOW_TEXTURE = Identifier.fromNamespaceAndPath(
             Constants.MOD_ID, "textures/gui/jei/bolt_yellow.png");
     private static final Identifier BOLT_GRAY_TEXTURE = Identifier.fromNamespaceAndPath(
@@ -76,6 +75,7 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
     private int height;
     private int contentHeight;
     private int contentLeft;
+    private int infoLeft;
     private int inCols;
     private int outCols;
     private int arrowX;
@@ -94,7 +94,7 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
             this.boltGray = null;
             this.boltYellow = null;
         }
-        applyLayout(1, 1, 1, 0);
+        applyLayout(1, 1, 1, 1, 0);
     }
 
     private static IDrawable boltDrawable(IGuiHelper guiHelper, Identifier texture) {
@@ -181,13 +181,11 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
         }
 
         List<Component> lines = infoLines(recipe);
-        int x = (width - infoRowWidth(font, lines)) / 2;
         int y = CONTENT_TOP + contentHeight + INFO_GAP;
         for (int i = 0; i < lines.size(); i++) {
             int color = i == 0 ? successColor(recipe.chance()) : INFO_COLOR;
             // No drop shadow: on the light JEI panel a dark shadow reads as a ghosted second copy.
-            guiGraphics.text(font, lines.get(i), x, y, color, false);
-            x += font.width(lines.get(i)) + font.width(INFO_SEPARATOR);
+            guiGraphics.text(font, lines.get(i), infoLeft, y + i * LINE_HEIGHT, color, false);
         }
     }
 
@@ -206,42 +204,43 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
 
     /**
      * Sizes the category from the recipes actually registered: column counts and width follow
-     * the widest recipe, and the info row is laid out horizontally under the slots.
+     * the widest recipe, the slot block and the stacked info block are each centered.
      */
     void updateLayout(Collection<RecipeHolder<KeenConversionRecipe>> holders) {
         int maxIn = 1;
         int maxOut = 1;
+        int maxLines = 1;
         List<KeenConversionRecipe> recipes = new ArrayList<>(holders.size());
         for (RecipeHolder<KeenConversionRecipe> holder : holders) {
             KeenConversionRecipe recipe = holder.value();
             recipes.add(recipe);
             maxIn = Math.max(maxIn, inputCells(recipe));
             maxOut = Math.max(maxOut, recipe.outputs().size() + recipe.byproducts().size());
+            maxLines = Math.max(maxLines, infoLines(recipe).size());
         }
         int in = Math.min(COLUMNS, maxIn);
         int out = Math.min(COLUMNS, maxOut);
-        int contentWidth = in * SLOT + GAP + arrowZone() + GAP + out * SLOT;
-        int innerWidth = Math.max(contentWidth, maxInfoRowWidth(recipes));
         int rows = 1;
         this.inCols = in;
         this.outCols = out;
         for (KeenConversionRecipe recipe : recipes) {
             rows = Math.max(rows, recipeRows(recipe));
         }
-        applyLayout(in, out, rows, innerWidth);
+        applyLayout(in, out, rows, maxLines, maxInfoWidth(recipes));
     }
 
-    private void applyLayout(int in, int out, int rows, int innerWidth) {
+    private void applyLayout(int in, int out, int rows, int lines, int infoWidth) {
         int contentWidth = in * SLOT + GAP + arrowZone() + GAP + out * SLOT;
-        int inner = Math.max(contentWidth, innerWidth);
+        int inner = Math.max(contentWidth, infoWidth);
         this.inCols = in;
         this.outCols = out;
         this.width = MARGIN_X * 2 + inner;
         this.contentLeft = MARGIN_X + (inner - contentWidth) / 2;
+        this.infoLeft = MARGIN_X + (inner - infoWidth) / 2;
         this.arrowX = contentLeft + in * SLOT + GAP;
         this.outputLeft = arrowX + arrowZone() + GAP;
         this.contentHeight = rows * SLOT;
-        this.height = CONTENT_TOP + contentHeight + INFO_GAP + LINE_HEIGHT + BOTTOM_PADDING;
+        this.height = CONTENT_TOP + contentHeight + INFO_GAP + lines * LINE_HEIGHT + BOTTOM_PADDING;
     }
 
     private int arrowZone() {
@@ -258,27 +257,18 @@ public final class KeenRecipeCategory implements IRecipeCategory<RecipeHolder<Ke
         return Math.max(1, Math.max(inRows, outRows));
     }
 
-    private int maxInfoRowWidth(List<KeenConversionRecipe> recipes) {
+    private int maxInfoWidth(List<KeenConversionRecipe> recipes) {
         Font font = Minecraft.getInstance().font;
         if (font == null) {
             return 0;
         }
         int max = 0;
         for (KeenConversionRecipe recipe : recipes) {
-            max = Math.max(max, infoRowWidth(font, infoLines(recipe)));
+            for (Component line : infoLines(recipe)) {
+                max = Math.max(max, font.width(line));
+            }
         }
         return max;
-    }
-
-    private static int infoRowWidth(Font font, List<Component> lines) {
-        int total = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            if (i > 0) {
-                total += font.width(INFO_SEPARATOR);
-            }
-            total += font.width(lines.get(i));
-        }
-        return total;
     }
 
     private void addFluidInput(IRecipeLayoutBuilder builder, KeenConversionRecipe recipe, int cell) {
