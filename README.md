@@ -34,7 +34,7 @@ KeenLib provides functions on **both the client and the server**, and may be **i
 |---|---|---|
 | **Mod Menu** (Fabric only) | A "Config" button in the Fabric mod list | On Fabric, no in-game entry to the config screen |
 | **Forge Config API Port** (Fabric only) | The native configuration screen and the config backend behind it | No config screen (options stay at their defaults) |
-| **JEI** (Fabric / NeoForge) | Five recipe categories with vanilla recipe arrows (the lightning category adds a lightning bolt), fluid previews, input/output counts, chances and protection tooltips | Recipes still work; no recipe lookup screen |
+| **JEI** (Fabric / NeoForge) | Five recipe categories with vanilla recipe arrows (lightning recipes show a looping charging bolt instead), fluid previews, input/output counts, chances and protection tooltips | Recipes still work; no recipe lookup screen |
 | **Curios** (NeoForge) | Lets items declared as head wearables be equipped in the Curios `head` slot and drawn on the player's head | Wearables stay limited to vanilla equipment slots |
 | **Trinkets Updated** (Fabric / NeoForge) | Lets items declared as head wearables carry the Trinkets equipment component for `head/hat` and be drawn on the player's head | Wearables stay limited to vanilla equipment slots |
 
@@ -209,7 +209,7 @@ KeenLib 是 Huziyang520 系列模组共用的**通用共享库**，在**客户�
 |---|---|---|
 | **Mod Menu**（仅 Fabric） | Fabric 模组列表里的「配置」按钮 | Fabric 侧没有打开配置界面的入口 |
 | **Forge Config API Port**（仅 Fabric） | 原生配置界面与其配置后端 | 没有界面（选项保持默认值） |
-| **JEI**（Fabric / NeoForge） | 五个配方分类，使用原版配方箭头（雷霆分类额外带闪电图标）、流体预览、输入/产物数量、几率与保护提示 | 配方仍可正常触发，只是没有配方查询界面 |
+| **JEI**（Fabric / NeoForge） | 五个配方分类，使用原版配方箭头（雷霆分类改为循环充能的闪电图标）、流体预览、输入/产物数量、几率与保护提示 | 配方仍可正常触发，只是没有配方查询界面 |
 | **Curios**（NeoForge） | 声明为头部饰品的物品可放入 Curios `head` 槽，并绘制在玩家头上 | 仍只能在原版装备槽佩戴 |
 | **Trinkets Updated**（Fabric / NeoForge） | 声明为头部饰品的物品带 `head/hat` 的 Trinkets 装备组件，并绘制在玩家头上 | 仍只能在原版装备槽佩戴 |
 

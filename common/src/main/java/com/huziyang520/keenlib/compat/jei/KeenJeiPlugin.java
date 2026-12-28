@@ -71,7 +71,7 @@ public final class KeenJeiPlugin implements IModPlugin {
                 continue;
             }
             Collection<RecipeHolder<KeenConversionRecipe>> holders = recipeMap.byType(type);
-            category.updateHeight(holders);
+            category.updateLayout(holders);
             registration.addRecipes(category.getRecipeType(), new ArrayList<>(holders));
             total += holders.size();
             Constants.LOG.info("JEI: {} KeenLib recipes for {}", holders.size(), category.kind().id());
