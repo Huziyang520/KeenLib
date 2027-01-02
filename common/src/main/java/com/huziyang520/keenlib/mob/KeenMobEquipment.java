@@ -12,10 +12,11 @@ import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.Collections;
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.DoubleSupplier;
@@ -33,8 +34,8 @@ public final class KeenMobEquipment {
     }
 
     private static final List<Rule> RULES = new CopyOnWriteArrayList<>();
-    private static final Set<Mob> FRESH = Collections.synchronizedSet(
-            Collections.newSetFromMap(new WeakHashMap<Mob, Boolean>()));
+    private static final ReferenceQueue<Mob> FRESH_QUEUE = new ReferenceQueue<>();
+    private static final Set<FreshMob> FRESH = new HashSet<>();
 
     private KeenMobEquipment() {
     }
@@ -58,14 +59,26 @@ public final class KeenMobEquipment {
 
     /** Called when {@code Mob.finalizeSpawn} starts; only freshly created mobs pass through it. */
     public static void markSpawned(Mob mob) {
-        if (mob != null) {
-            FRESH.add(mob);
+        if (mob == null) {
+            return;
+        }
+        synchronized (FRESH) {
+            expungeFresh();
+            FRESH.add(new FreshMob(mob));
         }
     }
 
     /** Called from the loader's entity-join hook; ignores mobs that did not pass through spawn finalization. */
     public static void applyOnJoin(Mob mob) {
-        if (mob == null || !FRESH.remove(mob) || mob.level().isClientSide()) {
+        if (mob == null) {
+            return;
+        }
+        boolean fresh;
+        synchronized (FRESH) {
+            expungeFresh();
+            fresh = FRESH.remove(new FreshMob(mob));
+        }
+        if (!fresh || mob.level().isClientSide()) {
             return;
         }
         for (Rule rule : RULES) {
@@ -85,6 +98,43 @@ public final class KeenMobEquipment {
             } catch (Throwable t) {
                 Constants.LOG.warn("Mob equipment rule failed for {}", mob.getType(), t);
             }
+        }
+    }
+
+    private static void expungeFresh() {
+        Reference<? extends Mob> ref;
+        while ((ref = FRESH_QUEUE.poll()) != null) {
+            FRESH.remove(ref);
+        }
+    }
+
+    /**
+     * Identity-based weak key: Entity.hashCode() reads the entity id, which is unset before the
+     * entity joins a level and throws when queried.
+     */
+    private static final class FreshMob extends WeakReference<Mob> {
+        private final int hash;
+
+        private FreshMob(Mob mob) {
+            super(mob, FRESH_QUEUE);
+            this.hash = System.identityHashCode(mob);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof FreshMob that)) {
+                return false;
+            }
+            Mob self = get();
+            return self != null && self == that.get();
         }
     }
 }
